@@ -1,93 +1,515 @@
 rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model
+// ===============================================================
+//
+// This security rules file assumes the following data structures:
+//
+// Collection: userProfiles
+// Document ID: {userId} (matches Firebase Auth UID)
+// Fields:
+//   - uid: string (required, 1..128, immutable for non-admins) - Firebase Auth UID
+//   - email: string (required, empty or valid email <= 254) - User email
+//   - displayName: string (required, 1..150) - User display name
+//   - photoURL: string (optional, empty/null or http(s) URL <= 2048) - Avatar URL
+//   - role: string (required, enum: admin|manager|coach|member, immutable for non-admins)
+//   - teamId: string (optional, 0..128, immutable for non-admins)
+//   - permissions: list (required, max 20 items, immutable for non-admins)
+//   - preferences: map (optional, keys: defaultView, notifications, autoSync)
+//   - createdAt: timestamp (optional, immutable for non-admins)
+//   - updatedAt: timestamp (optional)
+//   - id: string (optional, 0..128) - Client-side document ID mirror
+//
+// Collection: events (shared team events)
+// Document ID: auto-generated {eventId}
+// Fields:
+//   - name: string (required, 1..200)
+//   - date: string (required, 1..50)
+//   - location: string (required, 1..300)
+//   - createdBy: string (required, 1..128, immutable) - Creator UID (or legacy 'unknown')
+//   - time, eventEndTime: string (optional, 0..50)
+//   - eventScope, profileType: string (optional, enum: team|individual)
+//   - pointOfContact: map (optional, keys: name, email, phone)
+//   - eventPurpose, ticketingNeeds, gemsDetails, specialRequirements: string (optional, 0..2000)
+//   - otherNotes: string (optional, 0..5000)
+//   - eventType: string (optional, 0..100)
+//   - status: string (optional, enum: draft|active|completed)
+//   - color: string (optional, 0..50)
+//   - teamRoles, marketingChannels: list (optional, max 50)
+//   - timelineItems: list (optional, max 100)
+//   - teamId, id: string (optional, 0..128)
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt: timestamp (optional)
+//
+// Collection: individualEvents (private per-user events)
+// Document ID: auto-generated {eventId}
+// Fields: Same schema as `events`, strictly owner-only (or admin).
+//
+// Collection: teamEvents (legacy events collection)
+// Document ID: auto-generated {eventId}
+// Fields: Same schema as `events`, restricted to owner (`createdBy`) or admin.
+//
+// Collection: teams
+// Document ID: auto-generated {teamId}
+// Fields:
+//   - name: string (required, 1..150)
+//   - description: string (optional, 0..1000)
+//   - adminId: string (required, 1..128, immutable for non-admins)
+//   - members: list (required, max 200)
+//   - settings: map (optional, keys: allowMemberInvites, requireApproval, defaultPermissions)
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt: timestamp (optional)
+//   - id: string (optional, 0..128)
+//
+// Collection: coaches (shared operational directory)
+// Document ID: auto-generated {coachId}
+// Fields:
+//   - name: string (required, 1..150)
+//   - email: string (required, valid email <= 254)
+//   - phone: string (optional, 0..50)
+//   - specialties, availability: list (optional, max 50)
+//   - bio: string (optional, 0..2000)
+//   - profileImage: string (optional, empty/null or http(s) URL <= 2048)
+//   - createdAt: timestamp / cached date metadata (optional)
+//   - updatedAt: timestamp (optional)
+//   - id: string (optional, 0..128)
+//
+// Collection: contacts (shared operational directory)
+// Document ID: auto-generated {contactId}
+// Fields:
+//   - name: string (required, 1..150)
+//   - role: string (required, 1..150)
+//   - email: string (optional, empty/null or valid email <= 254)
+//   - phone: string (optional, 0..50)
+//   - category: string (optional, enum: team|venue|emergency|vendor|other)
+//   - notes: string (optional, 0..2000)
+//   - createdAt: timestamp / cached date metadata (optional)
+//   - updatedAt: timestamp (optional)
+//   - id: string (optional, 0..128)
+//
+// Collection: eventLogistics (shared operational event logistics)
+// Document ID: auto-generated {logisticsId}
+// Fields:
+//   - eventId: string (required, 1..128, immutable)
+//   - teamMembers, activities, dayOfSchedule, contacts: list (optional, max 100)
+//   - createdAt: timestamp (optional, immutable)
+//   - updatedAt: timestamp (optional)
+//   - id: string (optional, 0..128)
+//
+// ===============================================================
+
 service cloud.firestore {
   match /databases/{database}/documents {
-    // Helper function to check if user is authenticated
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
     function isAuthenticated() {
       return request.auth != null;
     }
-    
-    // Helper function to check if user is accessing their own data
+
     function isOwner(userId) {
-      return request.auth.uid == userId;
+      return isAuthenticated() && request.auth.uid == userId;
     }
-    
-    // Helper function to check if user is admin
+
     function isAdmin() {
-      return isAuthenticated() && 
+      return isAuthenticated() &&
         exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid)) &&
         get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.role == 'admin';
     }
-    
-    // Helper function to check if user is team member
-    function isTeamMember(teamId) {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/teams/$(teamId)) &&
-        request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.members;
-    }
-    
-    // Helper function to check if user has permission
-    function hasPermission(permission) {
-      return isAuthenticated() && 
-        exists(/databases/$(database)/documents/userProfiles/$(request.auth.uid)) &&
-        permission in get(/databases/$(database)/documents/userProfiles/$(request.auth.uid)).data.permissions;
+
+    function uidUnchanged() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == request.auth.uid;
     }
 
-    // Events collection - allow read/write for authenticated users
+    function uidNotModified() {
+      return !('uid' in request.resource.data) ||
+        request.resource.data.uid == resource.data.uid;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function validStringLength(data, field, minLen, maxLen) {
+      return field in data &&
+        data[field] is string &&
+        data[field].size() >= minLen &&
+        data[field].size() <= maxLen;
+    }
+
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+        data[field] == null ||
+        (data[field] is string &&
+          data[field].size() >= minLen &&
+          data[field].size() <= maxLen);
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) || isValidList(data[field], maxSize);
+    }
+
+    function isValidEmail(email) {
+      return email is string &&
+        email.size() <= 254 &&
+        email.matches("^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\\.[a-zA-Z]{2,}$");
+    }
+
+    function isValidOptionalEmail(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] == '' ||
+        isValidEmail(data[field]);
+    }
+
+    function isValidUrl(url) {
+      return url is string &&
+        url.size() <= 2048 &&
+        (url.matches("^https://.*") || url.matches("^http://.*"));
+    }
+
+    function isValidOptionalUrl(data, field) {
+      return !(field in data) ||
+        data[field] == null ||
+        data[field] == '' ||
+        isValidUrl(data[field]);
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
+    // Supports Firestore Timestamps or JSON-cached date values sent by client updates
+    function isValidOptionalDateValue(data, field) {
+      return !(field in data) ||
+        data[field] is timestamp ||
+        (data[field] is string && data[field].size() <= 50) ||
+        (data[field] is map && data[field].keys().hasOnly(['seconds', 'nanoseconds']));
+    }
+
+    // ===============================================================
+    // Domain Validators (used in both create and update rules)
+    // ===============================================================
+
+    function isValidUserPreferences(data) {
+      return !('preferences' in data) || (
+        data.preferences is map &&
+        data.preferences.keys().hasOnly(['defaultView', 'notifications', 'autoSync']) &&
+        (!('defaultView' in data.preferences) || data.preferences.defaultView in ['calendar', 'gantt']) &&
+        (!('notifications' in data.preferences) || data.preferences.notifications is bool) &&
+        (!('autoSync' in data.preferences) || data.preferences.autoSync is bool)
+      );
+    }
+
+    function isValidUserProfile(data) {
+      return hasOnlyAllowedFields([
+          'id', 'uid', 'email', 'displayName', 'photoURL',
+          'role', 'teamId', 'permissions', 'preferences',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['uid', 'email', 'displayName', 'role', 'permissions']) &&
+        validStringLength(data, 'uid', 1, 128) &&
+        data.email is string &&
+        isValidOptionalEmail(data, 'email') &&
+        validStringLength(data, 'displayName', 1, 150) &&
+        isValidOptionalUrl(data, 'photoURL') &&
+        data.role in ['admin', 'manager', 'coach', 'member'] &&
+        isValidOptionalString(data, 'teamId', 0, 128) &&
+        isValidList(data.permissions, 20) &&
+        isValidUserPreferences(data) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt') &&
+        isValidOptionalString(data, 'id', 0, 128);
+    }
+
+    function isValidPointOfContact(data) {
+      return !('pointOfContact' in data) || (
+        data.pointOfContact is map &&
+        data.pointOfContact.keys().hasOnly(['name', 'email', 'phone']) &&
+        isValidOptionalString(data.pointOfContact, 'name', 0, 200) &&
+        isValidOptionalString(data.pointOfContact, 'email', 0, 254) &&
+        isValidOptionalString(data.pointOfContact, 'phone', 0, 50)
+      );
+    }
+
+    function isValidEvent(data) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'date', 'time', 'eventEndTime', 'location',
+          'eventScope', 'pointOfContact', 'eventPurpose',
+          'teamRoles', 'marketingChannels', 'ticketingNeeds',
+          'gemsDetails', 'specialRequirements', 'otherNotes',
+          'eventType', 'status', 'color', 'timelineItems',
+          'profileType', 'teamId', 'createdBy', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['name', 'date', 'location', 'createdBy']) &&
+        validStringLength(data, 'name', 1, 200) &&
+        validStringLength(data, 'date', 1, 50) &&
+        validStringLength(data, 'location', 1, 300) &&
+        validStringLength(data, 'createdBy', 1, 128) &&
+        isValidOptionalString(data, 'id', 0, 128) &&
+        isValidOptionalString(data, 'time', 0, 50) &&
+        isValidOptionalString(data, 'eventEndTime', 0, 50) &&
+        (!('eventScope' in data) || data.eventScope in ['team', 'individual']) &&
+        (!('profileType' in data) || data.profileType in ['team', 'individual']) &&
+        (!('status' in data) || data.status in ['draft', 'active', 'completed']) &&
+        isValidPointOfContact(data) &&
+        isValidOptionalString(data, 'eventPurpose', 0, 2000) &&
+        isValidOptionalList(data, 'teamRoles', 50) &&
+        isValidOptionalList(data, 'marketingChannels', 50) &&
+        isValidOptionalString(data, 'ticketingNeeds', 0, 2000) &&
+        isValidOptionalString(data, 'gemsDetails', 0, 2000) &&
+        isValidOptionalString(data, 'specialRequirements', 0, 2000) &&
+        isValidOptionalString(data, 'otherNotes', 0, 5000) &&
+        isValidOptionalString(data, 'eventType', 0, 100) &&
+        isValidOptionalString(data, 'color', 0, 50) &&
+        isValidOptionalList(data, 'timelineItems', 100) &&
+        isValidOptionalString(data, 'teamId', 0, 128) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    function isValidTeamSettings(data) {
+      return !('settings' in data) || (
+        data.settings is map &&
+        data.settings.keys().hasOnly(['allowMemberInvites', 'requireApproval', 'defaultPermissions']) &&
+        (!('allowMemberInvites' in data.settings) || data.settings.allowMemberInvites is bool) &&
+        (!('requireApproval' in data.settings) || data.settings.requireApproval is bool) &&
+        isValidOptionalList(data.settings, 'defaultPermissions', 20)
+      );
+    }
+
+    function isValidTeam(data) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'description', 'adminId', 'members',
+          'settings', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['name', 'adminId', 'members']) &&
+        validStringLength(data, 'name', 1, 150) &&
+        isValidOptionalString(data, 'description', 0, 1000) &&
+        validStringLength(data, 'adminId', 1, 128) &&
+        isValidList(data.members, 200) &&
+        isValidTeamSettings(data) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt') &&
+        isValidOptionalString(data, 'id', 0, 128);
+    }
+
+    function isValidCoach(data) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'email', 'phone', 'specialties',
+          'availability', 'bio', 'profileImage',
+          'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['name', 'email']) &&
+        validStringLength(data, 'name', 1, 150) &&
+        isValidEmail(data.email) &&
+        isValidOptionalString(data, 'phone', 0, 50) &&
+        isValidOptionalList(data, 'specialties', 50) &&
+        isValidOptionalList(data, 'availability', 50) &&
+        isValidOptionalString(data, 'bio', 0, 2000) &&
+        isValidOptionalUrl(data, 'profileImage') &&
+        isValidOptionalDateValue(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt') &&
+        isValidOptionalString(data, 'id', 0, 128);
+    }
+
+    function isValidContact(data) {
+      return hasOnlyAllowedFields([
+          'id', 'name', 'email', 'phone', 'role',
+          'category', 'notes', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['name', 'role']) &&
+        validStringLength(data, 'name', 1, 150) &&
+        validStringLength(data, 'role', 1, 150) &&
+        isValidOptionalEmail(data, 'email') &&
+        isValidOptionalString(data, 'phone', 0, 50) &&
+        (!('category' in data) || data.category in ['team', 'venue', 'emergency', 'vendor', 'other']) &&
+        isValidOptionalString(data, 'notes', 0, 2000) &&
+        isValidOptionalDateValue(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt') &&
+        isValidOptionalString(data, 'id', 0, 128);
+    }
+
+    function isValidEventLogistics(data) {
+      return hasOnlyAllowedFields([
+          'id', 'eventId', 'teamMembers', 'activities',
+          'dayOfSchedule', 'contacts', 'createdAt', 'updatedAt'
+        ]) &&
+        hasRequiredFields(['eventId']) &&
+        validStringLength(data, 'eventId', 1, 128) &&
+        isValidOptionalList(data, 'teamMembers', 100) &&
+        isValidOptionalList(data, 'activities', 100) &&
+        isValidOptionalList(data, 'dayOfSchedule', 100) &&
+        isValidOptionalList(data, 'contacts', 100) &&
+        isValidOptionalTimestamp(data, 'createdAt') &&
+        isValidOptionalTimestamp(data, 'updatedAt') &&
+        isValidOptionalString(data, 'id', 0, 128);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // 1. User profiles (keyed by Firebase Auth UID)
+    match /userProfiles/{userId} {
+      allow read: if isOwner(userId) || isAdmin();
+
+      allow create: if isValidUserProfile(request.resource.data) && (
+        (
+          isOwner(userId) &&
+          uidUnchanged() &&
+          request.resource.data.uid == request.auth.uid &&
+          request.resource.data.role == 'member' &&
+          request.resource.data.permissions.hasOnly(['read', 'write_own']) &&
+          (!('teamId' in request.resource.data) || request.resource.data.teamId == null)
+        ) ||
+        isAdmin()
+      );
+
+      allow update: if isValidUserProfile(request.resource.data) && (
+        (
+          isOwner(userId) &&
+          uidNotModified() &&
+          areImmutableFieldsUnchanged(['role', 'permissions', 'uid', 'teamId', 'createdAt'])
+        ) ||
+        isAdmin()
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // 2. Shared team events
     match /events/{eventId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
-      allow delete: if isAuthenticated(); // Allow any authenticated user to delete
+
+      allow create: if isAuthenticated() &&
+        isValidEvent(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+
+      allow update: if isAuthenticated() &&
+        isValidEvent(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdBy', 'createdAt']);
+
+      allow delete: if isAuthenticated() && (
+        resource.data.createdBy == request.auth.uid ||
+        resource.data.createdBy == 'unknown' ||
+        isAdmin()
+      );
     }
-    
-    // Team events - simplified rules for now
-    match /teamEvents/{eventId} {
-      allow read, write: if isAuthenticated();
-    }
-    
-    // Individual events - simplified rules for now
+
+    // 3. Private per-user events (strictly owner-only or admin)
     match /individualEvents/{eventId} {
-      allow read, write: if isAuthenticated();
+      allow read: if isAuthenticated() &&
+        (resource.data.createdBy == request.auth.uid || isAdmin());
+
+      allow create: if isAuthenticated() &&
+        isValidEvent(request.resource.data) &&
+        request.resource.data.createdBy == request.auth.uid;
+
+      allow update: if isAuthenticated() &&
+        (resource.data.createdBy == request.auth.uid || isAdmin()) &&
+        isValidEvent(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdBy', 'createdAt']);
+
+      allow delete: if isAuthenticated() &&
+        (resource.data.createdBy == request.auth.uid || isAdmin());
     }
-    
-    // User profiles - users can read/write their own profile, admins can read all
-    match /userProfiles/{profileId} {
-      allow read: if isAuthenticated() && (isOwner(resource.data.uid) || isAdmin());
-      allow create: if isAuthenticated() && request.resource.data.uid == request.auth.uid;
-      allow update: if isAuthenticated() && (isOwner(resource.data.uid) || isAdmin());
-      allow delete: if isAdmin();
+
+    // 4. Legacy teamEvents collection (owner or admin only)
+    match /teamEvents/{eventId} {
+      allow read: if isAuthenticated() &&
+        (resource.data.createdBy == request.auth.uid || isAdmin());
+
+      allow create: if isAuthenticated() &&
+        isValidEvent(request.resource.data) &&
+        (request.resource.data.createdBy == request.auth.uid || isAdmin());
+
+      allow update: if isAuthenticated() &&
+        (resource.data.createdBy == request.auth.uid || isAdmin()) &&
+        isValidEvent(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdBy', 'createdAt']);
+
+      allow delete: if isAuthenticated() &&
+        (resource.data.createdBy == request.auth.uid || isAdmin());
     }
-    
-    // Teams - team members can read, admins can read/write
+
+    // 5. Teams
     match /teams/{teamId} {
-      allow read: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated() && (isTeamMember(teamId) || isAdmin());
-      allow delete: if isAdmin();
+      allow read: if isAuthenticated() &&
+        (request.auth.uid in resource.data.members || isAdmin());
+
+      allow create: if isAuthenticated() &&
+        isValidTeam(request.resource.data) &&
+        request.resource.data.adminId == request.auth.uid &&
+        request.auth.uid in request.resource.data.members;
+
+      allow update: if isAuthenticated() &&
+        (resource.data.adminId == request.auth.uid || isAdmin()) &&
+        isValidTeam(request.resource.data) &&
+        areImmutableFieldsUnchanged(['createdAt']) &&
+        (isAdmin() || areImmutableFieldsUnchanged(['adminId']));
+
+      allow delete: if isAuthenticated() &&
+        (resource.data.adminId == request.auth.uid || isAdmin());
     }
-    
-    // Coaches - authenticated users can read/write
+
+    // 6. Shared operational collections (coaches, contacts, eventLogistics)
     match /coaches/{coachId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isValidCoach(request.resource.data);
+
+      allow update: if isAuthenticated() &&
+        isValidCoach(request.resource.data);
+
       allow delete: if isAuthenticated();
     }
-    
-    // Contacts - authenticated users can read/write
+
     match /contacts/{contactId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isValidContact(request.resource.data);
+
+      allow update: if isAuthenticated() &&
+        isValidContact(request.resource.data);
+
       allow delete: if isAuthenticated();
     }
-    
-    // Event logistics - authenticated users can read/write
+
     match /eventLogistics/{logisticsId} {
       allow read: if isAuthenticated();
-      allow create: if isAuthenticated();
-      allow update: if isAuthenticated();
+
+      allow create: if isAuthenticated() &&
+        isValidEventLogistics(request.resource.data);
+
+      allow update: if isAuthenticated() &&
+        isValidEventLogistics(request.resource.data) &&
+        areImmutableFieldsUnchanged(['eventId', 'createdAt']);
+
       allow delete: if isAuthenticated();
     }
+
+    // 7. Explicit default deny-all for any unmatched paths
+    match /{document=**} {
+      allow read, write: if false;
+    }
   }
-} 
+}

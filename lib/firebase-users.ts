@@ -1,5 +1,5 @@
 import { User } from 'firebase/auth';
-import { collection, addDoc, updateDoc, doc, getDocs, query, getDoc, where } from 'firebase/firestore';
+import { collection, addDoc, setDoc, updateDoc, doc, getDocs, query, getDoc, where } from 'firebase/firestore';
 
 import { db } from './firebase';
 
@@ -37,26 +37,28 @@ export interface Team {
 }
 
 // User Profile Management
+// Profiles are keyed by user.uid so Firestore rules can look up userProfiles/$(request.auth.uid) directly.
 export const createUserProfile = async (user: User, role: UserProfile['role'] = 'member'): Promise<string> => {
   try {
     const userProfile: Omit<UserProfile, 'id'> = {
       uid: user.uid,
       email: user.email || '',
       displayName: user.displayName || user.email || 'User',
-      photoURL: user.photoURL || undefined,
+      ...(user.photoURL ? { photoURL: user.photoURL } : {}),
       role,
       permissions: getDefaultPermissions(role),
       preferences: {
         defaultView: 'calendar',
-        notifications: false, // Off by default
-        autoSync: false, // Off by default
+        notifications: false,
+        autoSync: false,
       },
       createdAt: new Date(),
       updatedAt: new Date(),
     };
 
-    const docRef = await addDoc(collection(db, 'userProfiles'), userProfile);
-    return docRef.id;
+    const profileRef = doc(db, 'userProfiles', user.uid);
+    await setDoc(profileRef, userProfile);
+    return user.uid;
   } catch (error: any) {
     console.error('Error creating user profile:', error);
     throw new Error(`Failed to create user profile: ${error?.message || 'Unknown error'}`);
@@ -78,27 +80,21 @@ export const updateUserProfile = async (profileId: string, profileData: Partial<
 
 export const getUserProfile = async (uid: string): Promise<UserProfile | null> => {
   try {
-    console.log('🔥 FIREBASE READ: getUserProfile() called for uid:', uid, 'from:', new Error().stack?.split('\n')[2]?.trim());
-    const q = query(collection(db, 'userProfiles'), where('uid', '==', uid));
-    const querySnapshot = await getDocs(q);
-    
-    if (!querySnapshot.empty) {
-      const doc = querySnapshot.docs[0];
-      if (doc) {
-        return {
-          id: doc.id,
-          ...doc.data(),
-        } as UserProfile;
-      }
+    const profileRef = doc(db, 'userProfiles', uid);
+    const profileDoc = await getDoc(profileRef);
+
+    if (profileDoc.exists()) {
+      return {
+        id: profileDoc.id,
+        ...profileDoc.data(),
+      } as UserProfile;
     }
     return null;
   } catch (error: any) {
-    console.error('Error getting user profile:', error);
-    // If it's a permissions error, the user profile might not exist yet
-    if (error.code === 'permission-denied') {
-      console.log('Permission denied - user profile may not exist yet');
+    if (error?.code === 'permission-denied') {
       return null;
     }
+    console.error('Error getting user profile:', error);
     throw new Error('Failed to get user profile');
   }
 };

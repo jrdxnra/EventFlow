@@ -1,12 +1,11 @@
 'use client';
 
-import { signInWithPopup, GoogleAuthProvider, onAuthStateChanged, User } from 'firebase/auth';
 import { motion, AnimatePresence } from 'framer-motion';
 import { ArrowLeft, ArrowRight, Zap, Clock, Users, Target, Calendar, DollarSign, FileText, AlertCircle, CheckCircle } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 
-import { auth } from '@/lib/firebase';
+import { useAuth } from '@/contexts/AuthContext';
 import { createEventByProfile } from '@/lib/firebase-multi-profile';
 import { getCoaches } from '@/lib/firebase-coaches';
 import { EventData, Coach } from '@/lib/types';
@@ -107,8 +106,7 @@ export default function EventSetup() {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
-  const [user, setUser] = useState<User | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
+  const { user, isLoading, signIn, signOut } = useAuth();
   const [showSuccess, setShowSuccess] = useState(false);
   const [createdEventId, setCreatedEventId] = useState<string | null>(null);
   const [coaches, setCoaches] = useState<Coach[]>([]);
@@ -174,35 +172,18 @@ export default function EventSetup() {
     }
   };
 
-  // Authentication functions
   const signInWithGoogle = async () => {
-    try {
-      const provider = new GoogleAuthProvider();
-      await signInWithPopup(auth, provider);
-    } catch (error: any) {
-      console.error('Google sign-in error:', error);
-      setErrors({ auth: error.message });
-    }
+    await signIn();
   };
-
-
-
-  // Listen for auth state changes
-  useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, (user) => {
-      setUser(user);
-      setIsLoading(false);
-    });
-
-    return () => unsubscribe();
-  }, []);
 
   useEffect(() => {
     loadDraft();
   }, []);
 
-  // Load coaches for Point of Contact dropdown
+  // Load coaches for Point of Contact dropdown once authenticated
   useEffect(() => {
+    if (!user?.uid) return;
+
     const loadCoaches = async () => {
       try {
         const coachesData = await getCoaches();
@@ -211,11 +192,9 @@ export default function EventSetup() {
         console.error('Error loading coaches:', error);
       }
     };
-    
-    if (user) {
-      loadCoaches();
-    }
-  }, [user]);
+
+    loadCoaches();
+  }, [user?.uid]);
 
   const handleTemplateSelect = (templateId: string) => {
     setSelectedTemplate(templateId);
@@ -1078,7 +1057,7 @@ export default function EventSetup() {
                   <span>Welcome, {user?.displayName || user?.email}</span>
                 </div>
                 <button
-                  onClick={() => auth.signOut()}
+                  onClick={() => signOut()}
                   className="text-sm text-gray-500 hover:text-gray-700"
                 >
                   Sign out

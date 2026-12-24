@@ -5,12 +5,16 @@ import { ArrowLeft, Plus, Users, Trash2, Edit3, Save } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useEffect } from 'react';
 
-import { getCoaches, createCoach, deleteCoach, updateCoach, getContacts, createContact, deleteContact } from '@/lib/firebase-coaches';
-import { Coach, Contact } from '@/lib/types';
+import { useCoachesQuery, useContactsQuery, useInvalidateEventFlowQueries } from '@/hooks/useFirestoreQueries';
+import { createCoach, deleteCoach, updateCoach, createContact, deleteContact } from '@/lib/firebase-coaches';
+import { Coach } from '@/lib/types';
 
 export default function ConfigPage() {
+  const { data: coaches = [] } = useCoachesQuery();
+  const { data: contacts = [] } = useContactsQuery();
+  const { invalidateCoaches, invalidateContacts } = useInvalidateEventFlowQueries();
+
   // Coach Management
-  const [coaches, setCoaches] = useState<Coach[]>([]);
   const [showAddCoach, setShowAddCoach] = useState(false);
   const [editingCoach, setEditingCoach] = useState<Coach | null>(null);
   const [newCoach, setNewCoach] = useState({
@@ -23,7 +27,6 @@ export default function ConfigPage() {
   });
 
   // Contact Management
-  const [contacts, setContacts] = useState<Contact[]>([]);
   const [showAddContact, setShowAddContact] = useState(false);
   const [newContact, setNewContact] = useState({
     name: '',
@@ -48,30 +51,24 @@ export default function ConfigPage() {
       phone: '911',
       notes: 'Primary emergency contact for the event',
     },
-    autoSyncToCalendar: false, // Off by default
-    enableNotifications: false, // Off by default
+    autoSyncToCalendar: false,
+    enableNotifications: false,
   });
 
   const addCoach = async () => {
     if (!newCoach.name || !newCoach.email) return;
-    
+
     try {
       const coachData = {
         ...newCoach,
-        specialties: newCoach.specialties.filter(s => s.trim() !== ''),
+        specialties: newCoach.specialties.filter((s) => s.trim() !== ''),
         createdAt: new Date(),
         updatedAt: new Date(),
       };
-      
-      const coachId = await createCoach(coachData);
-      const newCoachWithId = { id: coachId, ...coachData };
-      
-      const updatedCoaches = [...coaches, newCoachWithId];
-      setCoaches(updatedCoaches);
-      
-      // Update cache
-      localStorage.setItem('eventflow-coaches', JSON.stringify(updatedCoaches));
-      
+
+      await createCoach(coachData);
+      await invalidateCoaches();
+
       setNewCoach({
         name: '',
         email: '',
@@ -89,11 +86,7 @@ export default function ConfigPage() {
   const removeCoach = async (id: string) => {
     try {
       await deleteCoach(id);
-      const updatedCoaches = coaches.filter(coach => coach.id !== id);
-      setCoaches(updatedCoaches);
-      
-      // Update cache
-      localStorage.setItem('eventflow-coaches', JSON.stringify(updatedCoaches));
+      await invalidateCoaches();
     } catch (error) {
       console.error('Error removing coach:', error);
     }
@@ -101,21 +94,10 @@ export default function ConfigPage() {
 
   const handleUpdateCoach = async () => {
     if (!editingCoach || !editingCoach.name || !editingCoach.email) return;
-    
+
     try {
-      // Update in Firebase
       await updateCoach(editingCoach.id, editingCoach);
-      
-      // Update local state
-      const updatedCoaches = coaches.map(coach => 
-        coach.id === editingCoach.id ? editingCoach : coach
-      );
-      setCoaches(updatedCoaches);
-      
-      // Update cache
-      localStorage.setItem('eventflow-coaches', JSON.stringify(updatedCoaches));
-      
-      // Close modal
+      await invalidateCoaches();
       setEditingCoach(null);
     } catch (error) {
       console.error('Error updating coach:', error);
@@ -124,23 +106,17 @@ export default function ConfigPage() {
 
   const addContact = async () => {
     if (!newContact.name || !newContact.role) return;
-    
+
     try {
       const contactData = {
         ...newContact,
         createdAt: new Date(),
         updatedAt: new Date(),
       };
-      
-      const contactId = await createContact(contactData);
-      const newContactWithId = { id: contactId, ...contactData };
-      
-      const updatedContacts = [...contacts, newContactWithId];
-      setContacts(updatedContacts);
-      
-      // Update cache
-      localStorage.setItem('eventflow-contacts', JSON.stringify(updatedContacts));
-      
+
+      await createContact(contactData);
+      await invalidateContacts();
+
       setNewContact({
         name: '',
         email: '',
@@ -158,11 +134,7 @@ export default function ConfigPage() {
   const removeContact = async (id: string) => {
     try {
       await deleteContact(id);
-      const updatedContacts = contacts.filter(contact => contact.id !== id);
-      setContacts(updatedContacts);
-      
-      // Update cache
-      localStorage.setItem('eventflow-contacts', JSON.stringify(updatedContacts));
+      await invalidateContacts();
     } catch (error) {
       console.error('Error removing contact:', error);
     }
@@ -170,51 +142,7 @@ export default function ConfigPage() {
 
   const saveSettings = () => {
     localStorage.setItem('eventflow-settings', JSON.stringify(settings));
-    localStorage.setItem('eventflow-coaches', JSON.stringify(coaches));
-    localStorage.setItem('eventflow-contacts', JSON.stringify(contacts));
   };
-
-  // Load data with smart caching to prevent excessive Firebase reads
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        // Check localStorage first (no Firebase reads)
-        const savedCoaches = localStorage.getItem('eventflow-coaches');
-        const savedContacts = localStorage.getItem('eventflow-contacts');
-        const lastFetch = localStorage.getItem('eventflow-last-fetch');
-        
-        const now = Date.now();
-        const cacheAge = lastFetch ? now - parseInt(lastFetch) : Infinity;
-        const cacheTimeout = process.env.NODE_ENV === 'development' ? 300000 : 600000; // 5 min dev, 10 min prod
-        
-        // Use cached data if it's fresh enough
-        if (savedCoaches && savedContacts && cacheAge < cacheTimeout) {
-          console.log('Using cached coaches and contacts data');
-          setCoaches(JSON.parse(savedCoaches));
-          setContacts(JSON.parse(savedContacts));
-          return;
-        }
-        
-        // Only fetch from Firebase if cache is stale or empty
-        console.log('Fetching fresh data from Firebase');
-        const [coachesData, contactsData] = await Promise.all([
-          getCoaches(),
-          getContacts(),
-        ]);
-        
-        // Update state and cache
-        setCoaches(coachesData);
-        setContacts(contactsData);
-        localStorage.setItem('eventflow-coaches', JSON.stringify(coachesData));
-        localStorage.setItem('eventflow-contacts', JSON.stringify(contactsData));
-        localStorage.setItem('eventflow-last-fetch', now.toString());
-      } catch (error) {
-        console.error('Error loading data:', error);
-      }
-    };
-
-    loadData();
-  }, []);
 
   useEffect(() => {
     // Load settings from localStorage (no Firebase reads)

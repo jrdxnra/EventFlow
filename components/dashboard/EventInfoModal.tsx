@@ -1,0 +1,326 @@
+'use client';
+
+import { motion } from 'framer-motion';
+
+import ModalHeader from '@/components/ModalHeader';
+import {
+  DEFAULT_GEMS_DETAILS,
+  EVENT_COLORS,
+  EVENT_SCOPES,
+  EVENT_TYPES,
+  MARKETING_CHANNELS,
+  TICKETING_OPTIONS,
+} from '@/lib/event-constants';
+import { getEventContactPerson, TeamMember } from '@/lib/role-utils';
+import { Coach, EventData } from '@/lib/types';
+
+interface EventInfoModalProps {
+  event: EventData | null;
+  isOpen: boolean;
+  coaches: Coach[];
+  teamMembers: TeamMember[];
+  onChange: (updated: EventData) => void;
+  onSave: () => void;
+  onDelete: () => void;
+  onClose: () => void;
+}
+
+export default function EventInfoModal({
+  event,
+  isOpen,
+  coaches,
+  teamMembers,
+  onChange,
+  onSave,
+  onDelete,
+  onClose,
+}: EventInfoModalProps) {
+  if (!isOpen || !event) return null;
+
+  const eventLead = getEventContactPerson(teamMembers);
+  const otherCoaches = coaches.filter((coach) => !eventLead || coach.name !== eventLead.name);
+
+  return (
+    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-8">
+      <motion.div
+        initial={{ opacity: 0, scale: 0.95 }}
+        animate={{ opacity: 1, scale: 1 }}
+        exit={{ opacity: 0, scale: 0.95 }}
+        className="bg-white rounded-lg shadow-xl max-w-6xl w-full max-h-[90vh] overflow-y-auto m-4"
+      >
+        <ModalHeader
+          title="🎯 Edit Event Details"
+          subtitle="Modify event information and settings"
+          eventId={event.id}
+          onDelete={onDelete}
+          onSave={onSave}
+          onClose={onClose}
+        />
+
+        <div className="p-8 space-y-8">
+          {/* Event Title and Color */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="md:col-span-2">
+              <label className="block text-sm font-medium text-gray-700 mb-1">Event Title</label>
+              <input
+                type="text"
+                value={event.name}
+                onChange={(e) => onChange({ ...event, name: e.target.value })}
+                className="form-input w-full text-lg font-semibold"
+                placeholder="Event title..."
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Event Color</label>
+              <div className="flex space-x-2">
+                {EVENT_COLORS.map((color) => (
+                  <button
+                    key={color.value}
+                    type="button"
+                    onClick={() => onChange({ ...event, color: color.value })}
+                    className={`w-8 h-8 rounded-full border-2 transition-all ${
+                      event.color === color.value
+                        ? 'border-gray-800 scale-110'
+                        : 'border-gray-300 hover:border-gray-400'
+                    }`}
+                    style={{ backgroundColor: color.value }}
+                    title={color.label}
+                  />
+                ))}
+              </div>
+            </div>
+          </div>
+
+          {/* Date and Time Information */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Date</label>
+              <input
+                type="date"
+                value={event.date}
+                onChange={(e) => onChange({ ...event, date: e.target.value })}
+                className="form-input w-full"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Start Time</label>
+              <input
+                type="time"
+                value={event.time}
+                onChange={(e) => onChange({ ...event, time: e.target.value })}
+                className="form-input w-full"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">End Time</label>
+              <input
+                type="time"
+                value={event.eventEndTime || ''}
+                onChange={(e) => onChange({ ...event, eventEndTime: e.target.value })}
+                className="form-input w-full"
+              />
+            </div>
+          </div>
+
+          {/* Event Description */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Event Description
+            </label>
+            <textarea
+              value={event.eventPurpose}
+              onChange={(e) => onChange({ ...event, eventPurpose: e.target.value })}
+              className="form-input w-full h-24"
+              placeholder="Event description..."
+              rows={3}
+            />
+          </div>
+
+          {/* Contact Person and Location */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Contact Person
+                {eventLead && !event.pointOfContact.name ? (
+                  <span className="text-xs text-blue-600 ml-1">
+                    (Suggested: {eventLead.name})
+                  </span>
+                ) : null}
+              </label>
+              <select
+                value={event.pointOfContact.name}
+                onChange={(e) => {
+                  const selectedCoach = coaches.find((coach) => coach.name === e.target.value);
+                  if (selectedCoach) {
+                    onChange({
+                      ...event,
+                      pointOfContact: {
+                        name: selectedCoach.name,
+                        email: selectedCoach.email,
+                        phone: selectedCoach.phone,
+                      },
+                    });
+                  }
+                }}
+                className="form-input w-full"
+              >
+                <option value="">Select a contact person</option>
+                {eventLead && (
+                  <option key={`event-lead-${eventLead.name}`} value={eventLead.name}>
+                    {eventLead.name} (Event Lead - Default)
+                  </option>
+                )}
+                {otherCoaches.map((coach) => (
+                  <option key={coach.id} value={coach.name}>
+                    {coach.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Location</label>
+              <input
+                type="text"
+                value={event.location}
+                onChange={(e) => onChange({ ...event, location: e.target.value })}
+                className="form-input w-full"
+                placeholder="Event location"
+              />
+            </div>
+          </div>
+
+          {/* Event Type & Scope */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Event Type</label>
+              <select
+                value={event.eventType}
+                onChange={(e) => onChange({ ...event, eventType: e.target.value })}
+                className="form-input w-full"
+              >
+                <option value="">Select event type</option>
+                {EVENT_TYPES.map((type) => (
+                  <option key={type.value} value={type.value}>
+                    {type.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">Event Scope</label>
+              <select
+                value={event.eventScope}
+                onChange={(e) =>
+                  onChange({ ...event, eventScope: e.target.value as 'team' | 'individual' })
+                }
+                className="form-input w-full"
+              >
+                {EVENT_SCOPES.map((scope) => (
+                  <option key={scope.value} value={scope.value}>
+                    {scope.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          {/* Marketing Channels & GEMS Ticket */}
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-3">
+                Marketing Channels
+              </label>
+              <div className="space-y-3">
+                {MARKETING_CHANNELS.map((channel) => (
+                  <label key={channel.id} className="flex items-center space-x-2">
+                    <input
+                      type="checkbox"
+                      checked={event.marketingChannels.includes(channel.id)}
+                      onChange={(e) => {
+                        if (e.target.checked) {
+                          onChange({
+                            ...event,
+                            marketingChannels: [...event.marketingChannels, channel.id],
+                          });
+                        } else {
+                          onChange({
+                            ...event,
+                            marketingChannels: event.marketingChannels.filter(
+                              (c) => c !== channel.id
+                            ),
+                          });
+                        }
+                      }}
+                      className="rounded border-gray-300 text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm text-gray-700">{channel.label}</span>
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-3">
+                GEMS Ticket Needed?
+              </label>
+              <div className="space-y-3">
+                {TICKETING_OPTIONS.map((option) => (
+                  <label key={option.value} className="flex items-center space-x-2">
+                    <input
+                      type="radio"
+                      name="ticketingNeeds"
+                      value={option.value}
+                      checked={event.ticketingNeeds === option.value}
+                      onChange={(e) => onChange({ ...event, ticketingNeeds: e.target.value })}
+                      className="text-blue-600 focus:ring-blue-500"
+                    />
+                    <span className="text-sm text-gray-700">{option.label}</span>
+                  </label>
+                ))}
+              </div>
+
+              {event.ticketingNeeds === 'yes' && (
+                <div className="mt-4 p-4 bg-gray-50 rounded-lg">
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    GEMS Ticket Details
+                  </label>
+                  <textarea
+                    value={event.gemsDetails || DEFAULT_GEMS_DETAILS}
+                    onChange={(e) => onChange({ ...event, gemsDetails: e.target.value })}
+                    className="form-input w-full h-24"
+                    placeholder="Specify quantities needed..."
+                    rows={4}
+                  />
+                </div>
+              )}
+            </div>
+          </div>
+
+          {/* Special Requirements */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">
+              Special Requirements
+            </label>
+            <textarea
+              value={event.specialRequirements || ''}
+              onChange={(e) => onChange({ ...event, specialRequirements: e.target.value })}
+              className="form-input w-full h-20"
+              placeholder="Special requirements for this event..."
+            />
+          </div>
+
+          {/* Other Notes */}
+          <div>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Other Notes</label>
+            <textarea
+              value={event.otherNotes || ''}
+              onChange={(e) => onChange({ ...event, otherNotes: e.target.value })}
+              className="form-input w-full h-20"
+              placeholder="Additional notes and comments..."
+            />
+          </div>
+        </div>
+      </motion.div>
+    </div>
+  );
+}
