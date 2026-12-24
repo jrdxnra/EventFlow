@@ -184,8 +184,10 @@ ${event.pointOfContact?.name || 'Event Lead'}`;
                   <div className="flex items-center gap-1.5">
                     <a
                       href={mailto}
+                      target="_blank"
+                      rel="noopener noreferrer"
                       className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded"
-                      title="Open briefing in email client"
+                      title="Open briefing in email client (new tab)"
                     >
                       <Mail className="h-3.5 w-3.5" />
                       <span>Email</span>
