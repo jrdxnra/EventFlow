@@ -11,6 +11,7 @@ import EventInfoModal from '@/components/dashboard/EventInfoModal';
 import GanttView from '@/components/dashboard/GanttView';
 import TimelineItemModal from '@/components/dashboard/TimelineItemModal';
 import { useAuth } from '@/contexts/AuthContext';
+import { useNotifications } from '@/contexts/NotificationContext';
 import {
   useCoachesQuery,
   useEventsQuery,
@@ -42,6 +43,7 @@ interface CalendarEvent extends EventData {
 
 export default function Home() {
   const { user: currentUser, isLoading: authLoading, isTeamMode } = useAuth();
+  const { notify, confirmDialog } = useNotifications();
   const { data: fetchedEvents = [], isLoading: eventsLoading } = useEventsQuery();
   const { data: coaches = [] } = useCoachesQuery();
   const { invalidateEvents } = useInvalidateEventFlowQueries();
@@ -154,14 +156,18 @@ export default function Home() {
       );
       await invalidateEvents();
       closeEventInfoModal();
+      notify('Event changes saved.', { type: 'success' });
     } catch (error: any) {
       console.error('Error updating event:', error);
       if (error.message?.includes('No document to update') || error.code === 'not-found') {
-        alert('This event no longer exists. Refreshing events...');
+        notify('This event no longer exists. Refreshing events...', { type: 'warning' });
         await invalidateEvents();
         closeEventInfoModal();
       } else {
-        alert(`Failed to update event: ${error.message || 'Please try again.'}`);
+        notify(error.message || 'Please try again.', {
+          type: 'error',
+          title: 'Failed to update event',
+        });
       }
     }
   };
@@ -183,9 +189,13 @@ export default function Home() {
       await updateEventTimelineItem(selectedTimelineEventId, updatedTimeline);
       await invalidateEvents();
       closeTimelineItemModal();
+      notify('Timeline task saved.', { type: 'success' });
     } catch (error) {
       console.error('Error updating timeline item:', error);
-      alert('Failed to update timeline item. Please try again.');
+      notify('Please try again.', {
+        type: 'error',
+        title: 'Failed to update timeline item',
+      });
     }
   };
 
@@ -210,7 +220,10 @@ export default function Home() {
       await invalidateEvents();
     } catch (error) {
       console.error('Error updating timeline item status:', error);
-      alert('Failed to update timeline item status. Please try again.');
+      notify('Please try again.', {
+        type: 'error',
+        title: 'Failed to update task status',
+      });
     }
   };
 
@@ -218,13 +231,18 @@ export default function Home() {
     if (!selectedEvent) return;
 
     if (!currentUser) {
-      alert('Please sign in with Google to delete events.');
+      notify('Please sign in with Google to delete events.', { type: 'warning' });
       return;
     }
 
-    if (!confirm('Are you sure you want to delete this event? This action cannot be undone.')) {
-      return;
-    }
+    const confirmed = await confirmDialog({
+      title: 'Delete event?',
+      message: `Are you sure you want to delete "${selectedEvent.name}"? This action cannot be undone.`,
+      confirmLabel: 'Delete Event',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       const profileType = isTeamMode ? 'team' : 'individual';
@@ -238,18 +256,27 @@ export default function Home() {
       });
       await invalidateEvents();
       closeEventInfoModal();
+      notify('Event deleted.', { type: 'info' });
     } catch (error: any) {
       console.error('Error deleting event:', error);
-      alert(`Failed to delete event: ${error.message || 'Please try again.'}`);
+      notify(error.message || 'Please try again.', {
+        type: 'error',
+        title: 'Failed to delete event',
+      });
     }
   };
 
   const handleTimelineItemDelete = async () => {
     if (!selectedTimelineItem || !selectedTimelineEventId) return;
 
-    if (!confirm('Are you sure you want to delete this timeline task? This action cannot be undone.')) {
-      return;
-    }
+    const confirmed = await confirmDialog({
+      title: 'Delete timeline task?',
+      message: `Are you sure you want to delete "${selectedTimelineItem.title}"? This action cannot be undone.`,
+      confirmLabel: 'Delete Task',
+      cancelLabel: 'Cancel',
+      variant: 'danger',
+    });
+    if (!confirmed) return;
 
     try {
       const currentTimeline = eventTimelines[selectedTimelineEventId] || [];
@@ -262,9 +289,13 @@ export default function Home() {
       }));
       await invalidateEvents();
       closeTimelineItemModal();
+      notify('Timeline task deleted.', { type: 'info' });
     } catch (error) {
       console.error('Error deleting timeline item:', error);
-      alert('Failed to delete timeline task. Please try again.');
+      notify('Please try again.', {
+        type: 'error',
+        title: 'Failed to delete timeline task',
+      });
     }
   };
 

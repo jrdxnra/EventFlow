@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useRef, useState } from 'react';
 
+import { useNotifications } from '@/contexts/NotificationContext';
 import {
   ChecklistStatus,
   createChecklistFromTemplate,
@@ -53,6 +54,7 @@ export default function PlanningChecklistTab({
   items,
   onChange,
 }: PlanningChecklistTabProps) {
+  const { confirmDialog, notify } = useNotifications();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | ChecklistStatus>('all');
@@ -140,20 +142,29 @@ export default function PlanningChecklistTab({
     if (!file) return;
 
     const reader = new FileReader();
-    reader.onload = (ev) => {
+    reader.onload = async (ev) => {
       const text = String(ev.target?.result || '');
       const parsed = parsePlanningChecklistCsv(text);
       if (parsed.length === 0) {
         setImportFeedback('Could not find any tasks in that CSV.');
+        notify('Could not find any tasks in that CSV.', { type: 'warning' });
         return;
       }
-      const shouldReplace =
-        items.length === 0 ||
-        confirm(
-          `Found ${parsed.length} tasks in "${file.name}". Click OK to replace the current checklist, or Cancel to append them.`
-        );
+      let shouldReplace = items.length === 0;
+      if (!shouldReplace) {
+        shouldReplace = await confirmDialog({
+          title: `Import ${parsed.length} tasks from CSV`,
+          message: `Found ${parsed.length} tasks in "${file.name}". Do you want to replace the current checklist or append them?`,
+          confirmLabel: 'Replace Checklist',
+          cancelLabel: 'Append to Current',
+          variant: 'primary',
+        });
+      }
       onChange(shouldReplace ? parsed : [...items, ...parsed]);
       setImportFeedback(`Imported ${parsed.length} tasks from ${file.name}. Remember to click Save.`);
+      notify(`Imported ${parsed.length} tasks from ${file.name}. Remember to click Save.`, {
+        type: 'success',
+      });
       setTimeout(() => setImportFeedback(null), 5000);
     };
     reader.readAsText(file);
@@ -171,20 +182,25 @@ export default function PlanningChecklistTab({
     URL.revokeObjectURL(url);
   };
 
-  const loadTemplate = (type: 'major' | 'popup' | 'fdob') => {
+  const loadTemplate = async (type: 'major' | 'popup' | 'fdob') => {
     const label =
       type === 'fdob'
         ? 'FDOB Launch (11-task)'
         : type === 'major'
           ? 'Major Event (20-task SST)'
           : 'Pop-Up Event (8-task)';
-    if (
-      items.length > 0 &&
-      !confirm(`Replace the current ${items.length} tasks with the ${label} template?`)
-    ) {
-      return;
+    if (items.length > 0) {
+      const confirmed = await confirmDialog({
+        title: `Load ${label} template?`,
+        message: `Replace the current ${items.length} tasks with the ${label} template?`,
+        confirmLabel: 'Replace Tasks',
+        cancelLabel: 'Cancel',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
     }
     onChange(createChecklistFromTemplate(type));
+    notify(`${label} template loaded. Remember to click Save.`, { type: 'success' });
   };
 
   return (

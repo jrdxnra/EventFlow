@@ -4,6 +4,7 @@ import { motion } from 'framer-motion';
 import { useEffect, useRef } from 'react';
 
 import ModalHeader from '@/components/ModalHeader';
+import { useNotifications } from '@/contexts/NotificationContext';
 import { TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES } from '@/lib/event-constants';
 import { getSuggestedAssignee, TeamMember } from '@/lib/role-utils';
 import { Coach, TimelineItem } from '@/lib/types';
@@ -31,6 +32,7 @@ export default function TimelineItemModal({
   onDelete,
   onClose,
 }: TimelineItemModalProps) {
+  const { confirmDialog } = useNotifications();
   const initialSnapshotRef = useRef<string | null>(null);
   const trackedItemIdRef = useRef<string | null>(null);
 
@@ -50,12 +52,16 @@ export default function TimelineItemModal({
     Boolean(isOpen && item && initialSnapshotRef.current) &&
     JSON.stringify(item) !== initialSnapshotRef.current;
 
-  const handleRequestClose = () => {
-    if (
-      hasUnsavedChanges &&
-      !confirm('You have unsaved changes. Discard them and close?')
-    ) {
-      return;
+  const handleRequestClose = async () => {
+    if (hasUnsavedChanges) {
+      const confirmed = await confirmDialog({
+        title: 'Discard unsaved changes?',
+        message: 'You have unsaved edits to this timeline task. Closing now will discard them.',
+        confirmLabel: 'Discard & Close',
+        cancelLabel: 'Keep Editing',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
     }
     onClose();
   };

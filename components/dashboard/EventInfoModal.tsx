@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 
 import ModalHeader from '@/components/ModalHeader';
+import { useNotifications } from '@/contexts/NotificationContext';
 import {
   ANCHOR_EVENTS,
   CHALLENGE_KITS,
@@ -41,6 +42,7 @@ export default function EventInfoModal({
   onClose,
 }: EventInfoModalProps) {
   const router = useRouter();
+  const { confirmDialog } = useNotifications();
   const initialSnapshotRef = useRef<string | null>(null);
   const trackedEventIdRef = useRef<string | null>(null);
 
@@ -60,12 +62,16 @@ export default function EventInfoModal({
     Boolean(isOpen && event && initialSnapshotRef.current) &&
     JSON.stringify(event) !== initialSnapshotRef.current;
 
-  const handleRequestClose = () => {
-    if (
-      hasUnsavedChanges &&
-      !confirm('You have unsaved changes. Discard them and close?')
-    ) {
-      return;
+  const handleRequestClose = async () => {
+    if (hasUnsavedChanges) {
+      const confirmed = await confirmDialog({
+        title: 'Discard unsaved changes?',
+        message: 'You have unsaved edits to this event. Closing now will discard them.',
+        confirmLabel: 'Discard & Close',
+        cancelLabel: 'Keep Editing',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
     }
     onClose();
   };

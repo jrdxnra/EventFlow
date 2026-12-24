@@ -36,6 +36,7 @@ import EquipmentTab from '@/components/logistics/EquipmentTab';
 import ScheduleTab from '@/components/logistics/ScheduleTab';
 import TeamTab from '@/components/logistics/TeamTab';
 import { useAuth } from '@/contexts/AuthContext';
+import { useNotifications } from '@/contexts/NotificationContext';
 import {
   useCoachesQuery,
   useEventLogisticsQuery,
@@ -139,6 +140,7 @@ export default function EventHubPage() {
   const { data: coaches = [] } = useCoachesQuery();
   const { invalidateEvent, invalidateEvents, invalidateLogistics } =
     useInvalidateEventFlowQueries();
+  const { confirmDialog, notify } = useNotifications();
   const [isArchiving, setIsArchiving] = useState(false);
 
   const event = eventId ? (fetchedEvent ?? null) : loadSampleEvent();
@@ -148,22 +150,33 @@ export default function EventHubPage() {
     if (!eventId || !event) return;
     const isCurrentlyArchived = event.status === 'archived';
     const nextStatus = isCurrentlyArchived ? 'active' : 'archived';
-    if (
-      !isCurrentlyArchived &&
-      !confirm(
-        `Archive "${event.name}"? It will be hidden from the active Gantt timeline (you can restore it anytime).`
-      )
-    ) {
-      return;
+    if (!isCurrentlyArchived) {
+      const confirmed = await confirmDialog({
+        title: 'Archive event?',
+        message: `Archive "${event.name}"? It will be hidden from the active Gantt timeline, and you can restore it anytime.`,
+        confirmLabel: 'Archive Event',
+        cancelLabel: 'Cancel',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
     }
 
     try {
       setIsArchiving(true);
       await updateEvent(eventId, { status: nextStatus });
       await Promise.all([invalidateEvent(eventId), invalidateEvents()]);
+      notify(
+        nextStatus === 'archived'
+          ? `"${event.name}" archived and hidden from active timelines.`
+          : `"${event.name}" restored to active events.`,
+        { type: 'success' }
+      );
     } catch (error) {
       console.error('Error toggling archive status:', error);
-      alert('Failed to update archive status. Please try again.');
+      notify('Please try again.', {
+        type: 'error',
+        title: 'Failed to update archive status',
+      });
     } finally {
       setIsArchiving(false);
     }

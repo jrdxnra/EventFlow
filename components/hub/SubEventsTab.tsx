@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 
+import { useNotifications } from '@/contexts/NotificationContext';
 import {
   createDefaultFdobSubEvents,
   SUB_EVENT_KINDS,
@@ -43,21 +44,25 @@ const EMPTY_FORM = {
 };
 
 export default function SubEventsTab({ event, subEvents, onChange }: SubEventsTabProps) {
+  const { confirmDialog, notify } = useNotifications();
   const [showAddForm, setShowAddForm] = useState(false);
   const [form, setForm] = useState(EMPTY_FORM);
   const [addingSlotFor, setAddingSlotFor] = useState<string | null>(null);
   const [newSlot, setNewSlot] = useState({ day: '', time: '', className: '', instructor: '' });
 
-  const handleLoadStarter = () => {
-    if (
-      subEvents.length > 0 &&
-      !confirm(
-        `Replace the current ${subEvents.length} mini-events with the FDOB Starter Schedule (Pre-FDOB Walkthrough, Space Testing w/ Class Schedule, FDOB Week, and Post-FDOB)?`
-      )
-    ) {
-      return;
+  const handleLoadStarter = async () => {
+    if (subEvents.length > 0) {
+      const confirmed = await confirmDialog({
+        title: 'Load FDOB Starter Schedule?',
+        message: `Replace the current ${subEvents.length} mini-events with the FDOB Starter Schedule (Pre-FDOB Walkthrough, Space Testing w/ Class Schedule, FDOB Week, and Post-FDOB)?`,
+        confirmLabel: 'Replace Schedule',
+        cancelLabel: 'Cancel',
+        variant: 'warning',
+      });
+      if (!confirmed) return;
     }
     onChange(createDefaultFdobSubEvents(event));
+    notify('FDOB starter schedule loaded. Remember to click Save.', { type: 'success' });
   };
 
   const handleAddSubEvent = (e: React.FormEvent) => {
