@@ -365,96 +365,98 @@ export default function PlanningChecklistTab({
         </select>
       </div>
 
-      {/* Checklist Table */}
-      <div className="overflow-x-auto border border-gray-200 rounded-lg">
-        <table className="min-w-full divide-y divide-gray-200 text-sm">
-          <thead className="bg-gray-50">
-            <tr>
-              <th className="px-4 py-3 text-left font-semibold text-gray-700 w-36">Status</th>
-              <th className="px-4 py-3 text-left font-semibold text-gray-700 w-52">Task</th>
-              <th className="px-4 py-3 text-left font-semibold text-gray-700">Role Definition</th>
-              <th className="px-4 py-3 text-left font-semibold text-gray-700 w-44">
-                Person In Charge
-              </th>
-              <th className="px-4 py-3 text-left font-semibold text-gray-700 w-56">
-                Notes / Links
-              </th>
-              <th className="px-3 py-3 w-10"></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-gray-200 bg-white">
-            {filteredItems.map((item) => {
-              const meta = STATUS_META[item.status];
-              const StatusIcon = meta.icon;
-              return (
-                <tr key={item.id} className="hover:bg-gray-50 align-top">
-                  <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => cycleStatus(item.id)}
-                      title="Click to cycle status"
-                      className={`inline-flex items-center space-x-1.5 px-2.5 py-1 text-xs font-medium rounded-full border transition-colors ${meta.badgeClass}`}
-                    >
-                      <StatusIcon className="h-3.5 w-3.5" />
-                      <span>{meta.label}</span>
-                    </button>
-                  </td>
-                  <td className="px-4 py-3">
-                    <input
-                      type="text"
-                      value={item.task}
-                      onChange={(e) => updateField(item.id, 'task', e.target.value)}
-                      className="w-full font-medium text-gray-900 bg-transparent border-b border-transparent focus:border-primary-400 focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-4 py-3">
-                    <textarea
-                      value={item.roleDefinition}
-                      onChange={(e) => updateField(item.id, 'roleDefinition', e.target.value)}
-                      rows={2}
-                      className="w-full text-xs text-gray-600 bg-transparent border border-transparent focus:border-primary-300 focus:bg-white rounded p-1 focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-4 py-3">
+      {/* Checklist Rows — Two-Line Layout (no task truncation) */}
+      <div className="border border-gray-200 rounded-lg divide-y divide-gray-200 bg-white overflow-hidden">
+        {filteredItems.map((item) => {
+          const meta = STATUS_META[item.status];
+          const StatusIcon = meta.icon;
+          return (
+            <div
+              key={item.id}
+              className="p-4 hover:bg-gray-50/80 transition-colors space-y-2.5"
+            >
+              {/* Line 1: Status + Full Task Name + Person In Charge + Delete */}
+              <div className="flex flex-col md:flex-row md:items-start gap-3">
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => cycleStatus(item.id)}
+                    title="Click to cycle status"
+                    className={`inline-flex items-center space-x-1.5 px-2.5 py-1 text-xs font-medium rounded-full border transition-colors whitespace-nowrap flex-shrink-0 mt-0.5 ${meta.badgeClass}`}
+                  >
+                    <StatusIcon className="h-3.5 w-3.5" />
+                    <span>{meta.label}</span>
+                  </button>
+
+                  <textarea
+                    value={item.task}
+                    onChange={(e) => updateField(item.id, 'task', e.target.value)}
+                    rows={2}
+                    placeholder="Task name..."
+                    className="w-full font-semibold text-sm text-gray-900 bg-transparent border border-transparent hover:border-gray-200 focus:border-primary-400 focus:bg-white rounded px-2 py-1 resize-none leading-snug focus:outline-none"
+                  />
+                </div>
+
+                <div className="flex items-center gap-2 md:w-60 flex-shrink-0 pl-0 md:pl-2">
+                  <div className="flex-1">
+                    <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-0.5">
+                      Person In Charge
+                    </label>
                     <input
                       type="text"
                       value={item.personInCharge}
                       onChange={(e) => updateField(item.id, 'personInCharge', e.target.value)}
                       placeholder="Unassigned"
-                      className="w-full text-sm text-gray-800 bg-transparent border-b border-transparent focus:border-primary-400 focus:outline-none"
+                      className="w-full text-sm text-gray-800 bg-gray-50/70 border border-gray-200 focus:border-primary-400 focus:bg-white rounded px-2.5 py-1 focus:outline-none"
                     />
-                  </td>
-                  <td className="px-4 py-3">
-                    <input
-                      type="text"
-                      value={item.notes}
-                      onChange={(e) => updateField(item.id, 'notes', e.target.value)}
-                      placeholder="Add ticket ID, URL, or note..."
-                      className="w-full text-xs text-gray-700 bg-transparent border-b border-transparent focus:border-primary-400 focus:outline-none"
-                    />
-                  </td>
-                  <td className="px-3 py-3 text-right">
-                    <button
-                      type="button"
-                      onClick={() => removeItem(item.id)}
-                      className="text-gray-400 hover:text-red-600"
-                      title="Delete task"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </td>
-                </tr>
-              );
-            })}
-            {filteredItems.length === 0 && (
-              <tr>
-                <td colSpan={6} className="px-4 py-8 text-center text-gray-500">
-                  No checklist tasks match your filter.
-                </td>
-              </tr>
-            )}
-          </tbody>
-        </table>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeItem(item.id)}
+                    className="text-gray-400 hover:text-red-600 p-1.5 mt-4 flex-shrink-0"
+                    title="Delete task"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Line 2: Role Definition + Notes / Links */}
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-3 md:pl-[124px]">
+                <div className="md:col-span-7">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-0.5">
+                    Role Definition
+                  </label>
+                  <textarea
+                    value={item.roleDefinition}
+                    onChange={(e) => updateField(item.id, 'roleDefinition', e.target.value)}
+                    rows={2}
+                    placeholder="Describe what done looks like..."
+                    className="w-full text-xs text-gray-600 bg-transparent border border-transparent hover:border-gray-200 focus:border-primary-300 focus:bg-white rounded px-2 py-1 resize-y leading-relaxed focus:outline-none"
+                  />
+                </div>
+                <div className="md:col-span-5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wide text-gray-400 mb-0.5">
+                    Notes / Ticket ID / Links
+                  </label>
+                  <textarea
+                    value={item.notes}
+                    onChange={(e) => updateField(item.id, 'notes', e.target.value)}
+                    rows={2}
+                    placeholder="Add GEMS ID, URL, or status note..."
+                    className="w-full text-xs text-gray-700 bg-gray-50/60 border border-gray-200 focus:border-primary-300 focus:bg-white rounded px-2 py-1 resize-y leading-relaxed focus:outline-none"
+                  />
+                </div>
+              </div>
+            </div>
+          );
+        })}
+
+        {filteredItems.length === 0 && (
+          <div className="px-4 py-10 text-center text-sm text-gray-500">
+            No checklist tasks match your filter.
+          </div>
+        )}
       </div>
     </div>
   );
