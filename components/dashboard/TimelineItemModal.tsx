@@ -1,6 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { useEffect, useRef } from 'react';
 
 import ModalHeader from '@/components/ModalHeader';
 import { TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES } from '@/lib/event-constants';
@@ -30,6 +31,46 @@ export default function TimelineItemModal({
   onDelete,
   onClose,
 }: TimelineItemModalProps) {
+  const initialSnapshotRef = useRef<string | null>(null);
+  const trackedItemIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && item) {
+      if (trackedItemIdRef.current !== item.id) {
+        trackedItemIdRef.current = item.id;
+        initialSnapshotRef.current = JSON.stringify(item);
+      }
+    } else if (!isOpen) {
+      trackedItemIdRef.current = null;
+      initialSnapshotRef.current = null;
+    }
+  }, [isOpen, item]);
+
+  const hasUnsavedChanges =
+    Boolean(isOpen && item && initialSnapshotRef.current) &&
+    JSON.stringify(item) !== initialSnapshotRef.current;
+
+  const handleRequestClose = () => {
+    if (
+      hasUnsavedChanges &&
+      !confirm('You have unsaved changes. Discard them and close?')
+    ) {
+      return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleRequestClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   if (!isOpen || !item) return null;
 
   const suggestedAssignee = getSuggestedAssignee(teamMembers, item.category || '');
@@ -38,7 +79,14 @@ export default function TimelineItemModal({
   );
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-8">
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-8"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          handleRequestClose();
+        }
+      }}
+    >
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -47,11 +95,15 @@ export default function TimelineItemModal({
       >
         <ModalHeader
           title="📋 Timeline Task Details"
-          subtitle="Edit this individual timeline task"
+          subtitle={
+            hasUnsavedChanges
+              ? 'You have unsaved changes — click Save before closing'
+              : 'Edit this individual timeline task'
+          }
           eventId={eventId}
           onDelete={onDelete}
           onSave={onSave}
-          onClose={onClose}
+          onClose={handleRequestClose}
           deleteLabel="Delete"
           deleteTitle="Delete Task"
         />

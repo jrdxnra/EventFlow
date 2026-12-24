@@ -3,6 +3,7 @@
 import { motion } from 'framer-motion';
 import { Archive, ArchiveRestore, Copy } from 'lucide-react';
 import { useRouter } from 'next/navigation';
+import { useEffect, useRef } from 'react';
 
 import ModalHeader from '@/components/ModalHeader';
 import {
@@ -40,6 +41,46 @@ export default function EventInfoModal({
   onClose,
 }: EventInfoModalProps) {
   const router = useRouter();
+  const initialSnapshotRef = useRef<string | null>(null);
+  const trackedEventIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (isOpen && event) {
+      if (trackedEventIdRef.current !== event.id) {
+        trackedEventIdRef.current = event.id;
+        initialSnapshotRef.current = JSON.stringify(event);
+      }
+    } else if (!isOpen) {
+      trackedEventIdRef.current = null;
+      initialSnapshotRef.current = null;
+    }
+  }, [isOpen, event]);
+
+  const hasUnsavedChanges =
+    Boolean(isOpen && event && initialSnapshotRef.current) &&
+    JSON.stringify(event) !== initialSnapshotRef.current;
+
+  const handleRequestClose = () => {
+    if (
+      hasUnsavedChanges &&
+      !confirm('You have unsaved changes. Discard them and close?')
+    ) {
+      return;
+    }
+    onClose();
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        handleRequestClose();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  });
+
   if (!isOpen || !event) return null;
 
   const eventLead = getEventContactPerson(teamMembers);
@@ -79,7 +120,14 @@ export default function EventInfoModal({
   };
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-8">
+    <div
+      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-8"
+      onClick={(e) => {
+        if (e.target === e.currentTarget) {
+          handleRequestClose();
+        }
+      }}
+    >
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
@@ -88,14 +136,26 @@ export default function EventInfoModal({
       >
         <ModalHeader
           title="🎯 Edit Event Details"
-          subtitle="Modify event information and settings"
+          subtitle={
+            hasUnsavedChanges
+              ? 'You have unsaved changes — click Save before closing'
+              : 'Modify event information and settings'
+          }
           eventId={event.id}
           onDelete={onDelete}
           onSave={onSave}
-          onClose={onClose}
+          onClose={handleRequestClose}
         />
 
-        <div className="px-8 pt-4 flex items-center justify-end gap-2">
+        <div className="px-8 pt-4 flex items-center justify-between gap-2">
+          <div>
+            {hasUnsavedChanges && (
+              <span className="inline-flex items-center px-2.5 py-1 text-xs font-medium rounded-full bg-amber-50 text-amber-800 border border-amber-200">
+                ● Unsaved changes
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() =>
@@ -132,6 +192,7 @@ export default function EventInfoModal({
             <Copy className="h-4 w-4" />
             <span>Clone as New Event</span>
           </button>
+          </div>
         </div>
 
         <div className="p-8 pt-4 space-y-8">

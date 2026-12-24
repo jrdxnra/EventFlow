@@ -54,19 +54,49 @@ export const createEvent = async (formData: EventFormData, userId?: string): Pro
 
 export const updateEvent = async (eventId: string, eventData: Partial<EventData>): Promise<void> => {
   try {
-    console.log('📝 FIREBASE UPDATE: Attempting to update event:', eventId);
-    
     if (!eventId) {
       throw new Error('Event ID is required for update');
     }
-    
+
+    // Only send allowed editable fields so immutable, client-only, or legacy v1 fields
+    // are never modified in Firestore updates
+    const ALLOWED_EDITABLE_FIELDS = new Set([
+      'name',
+      'date',
+      'time',
+      'eventEndTime',
+      'location',
+      'eventScope',
+      'pointOfContact',
+      'eventPurpose',
+      'teamRoles',
+      'marketingChannels',
+      'ticketingNeeds',
+      'gemsDetails',
+      'specialRequirements',
+      'otherNotes',
+      'eventType',
+      'anchorEvent',
+      'challengeKits',
+      'status',
+      'color',
+      'timelineItems',
+      'profileType',
+      'teamId',
+    ]);
+
+    const cleanedPayload: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(eventData)) {
+      if (ALLOWED_EDITABLE_FIELDS.has(key) && value !== undefined) {
+        cleanedPayload[key] = value;
+      }
+    }
+
     const eventRef = doc(db, 'events', eventId);
     await updateDoc(eventRef, {
-      ...eventData,
+      ...cleanedPayload,
       updatedAt: new Date(),
     });
-    
-    console.log('✅ FIREBASE UPDATE: Successfully updated event:', eventId);
   } catch (error: any) {
     console.error('🚨 Error updating event:', error);
     console.error('🚨 Update error details:', {
