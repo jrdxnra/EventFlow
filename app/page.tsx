@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Calendar, Plus, ChevronLeft, ChevronRight, BarChart3 } from 'lucide-react';
+import { Calendar, Plus, ChevronLeft, ChevronRight, BarChart3, Crosshair } from 'lucide-react';
 import Link from 'next/link';
 import { useState, useEffect, useMemo, useRef } from 'react';
 
@@ -50,7 +50,13 @@ export default function Home() {
 
   const [events, setEvents] = useState<MultiProfileEventData[]>([]);
   const [currentDate, setCurrentDate] = useState(new Date());
+  const [todayTrigger, setTodayTrigger] = useState(0);
   const [viewMode, setViewMode] = useState<'calendar' | 'gantt'>('calendar');
+
+  const handleJumpToToday = () => {
+    setCurrentDate(new Date());
+    setTodayTrigger((n) => n + 1);
+  };
 
   const [expandedTimelines, setExpandedTimelines] = useState<Set<string>>(new Set());
   const [collapsedEventGroups, setCollapsedEventGroups] = useState<Set<string>>(new Set());
@@ -572,47 +578,36 @@ export default function Home() {
               <div className="flex items-center justify-between">
                 <div className="flex items-center space-x-2">
                     
-                  {/* Month Navigation */}
-                  {viewMode === 'calendar' && (
-                    <div className="flex items-center space-x-2">
-                      <button
-                        onClick={() => navigateMonth('prev')}
-                        className="p-1 sm:p-2 hover:bg-gray-100 rounded-lg"
-                      >
-                        <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-                      </button>
-                      <h3 className="text-base sm:text-lg font-semibold text-gray-900">
-                        <span className="sm:hidden">{monthNameShort}</span>
-                        <span className="hidden sm:inline">{monthName}</span>
-                      </h3>
-                      <button
-                        onClick={() => navigateMonth('next')}
-                        className="p-1 sm:p-2 hover:bg-gray-100 rounded-lg"
-                      >
-                        <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
-                      </button>
-                    </div>
-                  )}
-                  {viewMode === 'gantt' && (
-                    <div className="flex items-center space-x-2">
-                      <button
-                        onClick={() => navigateMonth('prev')}
-                        className="p-1 sm:p-2 hover:bg-gray-100 rounded-lg"
-                      >
-                        <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
-                      </button>
-                      <h3 className="text-base sm:text-lg font-semibold text-gray-900">
-                        <span className="sm:hidden">{monthNameShort}</span>
-                        <span className="hidden sm:inline">{monthName}</span>
-                      </h3>
-                      <button
-                        onClick={() => navigateMonth('next')}
-                        className="p-1 sm:p-2 hover:bg-gray-100 rounded-lg"
-                      >
-                        <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
-                      </button>
-                    </div>
-                  )}
+                  {/* Month Navigation + Today Button */}
+                  <div className="flex items-center space-x-2">
+                    <button
+                      onClick={() => navigateMonth('prev')}
+                      className="p-1 sm:p-2 hover:bg-gray-100 rounded-lg"
+                      title="Previous month"
+                    >
+                      <ChevronLeft className="h-4 w-4 sm:h-5 sm:w-5" />
+                    </button>
+                    <h3 className="text-base sm:text-lg font-semibold text-gray-900">
+                      <span className="sm:hidden">{monthNameShort}</span>
+                      <span className="hidden sm:inline">{monthName}</span>
+                    </h3>
+                    <button
+                      onClick={() => navigateMonth('next')}
+                      className="p-1 sm:p-2 hover:bg-gray-100 rounded-lg"
+                      title="Next month"
+                    >
+                      <ChevronRight className="h-4 w-4 sm:h-5 sm:w-5" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleJumpToToday}
+                      className="inline-flex items-center space-x-1 px-2.5 py-1 text-xs sm:text-sm font-medium text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded-lg transition-colors"
+                      title="Jump to today"
+                    >
+                      <Crosshair className="h-3.5 w-3.5" />
+                      <span>Today</span>
+                    </button>
+                  </div>
                 </div>
                   
                 <div className="flex items-center space-x-4">
@@ -866,6 +861,7 @@ export default function Home() {
             {viewMode === 'gantt' && (
               <GanttView
                 currentDate={currentDate}
+                todayTrigger={todayTrigger}
                 events={filteredEvents}
                 eventTimelines={memoizedEventTimelines}
                 expandedTimelines={expandedTimelines}

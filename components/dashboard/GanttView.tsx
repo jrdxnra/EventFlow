@@ -4,7 +4,6 @@ import {
   BarChart3,
   ChevronDown,
   ChevronRight,
-  Crosshair,
   Plus,
 } from 'lucide-react';
 import Link from 'next/link';
@@ -15,6 +14,7 @@ import { EventData, TimelineItem } from '@/lib/types';
 
 interface GanttViewProps {
   currentDate: Date;
+  todayTrigger?: number;
   events: MultiProfileEventData[];
   eventTimelines: Record<string, TimelineItem[]>;
   expandedTimelines: Set<string>;
@@ -42,6 +42,7 @@ function formatShortDate(date: Date): string {
 
 export default function GanttView({
   currentDate,
+  todayTrigger = 0,
   events,
   eventTimelines,
   expandedTimelines,
@@ -50,6 +51,7 @@ export default function GanttView({
   onOpenTimelineItem,
 }: GanttViewProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
+  const lastTodayTriggerRef = useRef(todayTrigger);
   const [showMode, setShowMode] = useState<'all' | 'expanded'>('all');
   const [showArchived, setShowArchived] = useState(false);
   const [density, setDensity] = useState<'compact' | 'comfortable'>('compact');
@@ -104,23 +106,21 @@ export default function GanttView({
   const dayOffsetFor = (date: Date): number =>
     (date.getTime() - windowStart.getTime()) / MS_PER_DAY;
 
-  // Scroll smoothly to the active month whenever currentDate changes
+  // Scroll smoothly to today when Today button is clicked, or to the active month when currentDate changes
   useEffect(() => {
     const el = scrollContainerRef.current;
     if (!el) return;
+    if (todayTrigger !== lastTodayTriggerRef.current) {
+      lastTodayTriggerRef.current = todayTrigger;
+      const offset = dayOffsetFor(new Date());
+      const targetLeft = Math.max(0, offset * DAY_WIDTH - 140);
+      el.scrollTo({ left: targetLeft, behavior: 'smooth' });
+      return;
+    }
     const currentMonthStart = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
     const offsetDays = Math.max(0, dayOffsetFor(currentMonthStart) - 2);
     el.scrollTo({ left: offsetDays * DAY_WIDTH, behavior: 'smooth' });
-  }, [currentDate, windowStart]);
-
-  const jumpToToday = () => {
-    const el = scrollContainerRef.current;
-    if (!el) return;
-    const today = new Date();
-    const offset = dayOffsetFor(today);
-    const targetLeft = Math.max(0, offset * DAY_WIDTH - 140);
-    el.scrollTo({ left: targetLeft, behavior: 'smooth' });
-  };
+  }, [currentDate, windowStart, todayTrigger]);
 
   // Exclude archived events by default unless showArchived is toggled on
   const activeOrAllEvents = useMemo(
@@ -268,14 +268,6 @@ export default function GanttView({
             className="px-2 py-1 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded"
           >
             Collapse All
-          </button>
-          <button
-            type="button"
-            onClick={jumpToToday}
-            className="inline-flex items-center space-x-1 px-2.5 py-1 font-medium text-orange-700 bg-orange-50 hover:bg-orange-100 border border-orange-200 rounded"
-          >
-            <Crosshair className="h-3.5 w-3.5" />
-            <span>Today</span>
           </button>
         </div>
       </div>
