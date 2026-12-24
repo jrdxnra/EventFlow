@@ -36,7 +36,7 @@ export interface EventData {
   eventType: string
   anchorEvent?: string
   challengeKits?: string[]
-  status: 'draft' | 'active' | 'completed'
+  status: 'draft' | 'active' | 'completed' | 'archived'
   color?: string // Calendar color for event distinction
   timelineItems?: TimelineItem[]
   createdBy: string // User ID who created the event

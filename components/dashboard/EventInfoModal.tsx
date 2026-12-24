@@ -1,7 +1,7 @@
 'use client';
 
 import { motion } from 'framer-motion';
-import { Copy } from 'lucide-react';
+import { Archive, ArchiveRestore, Copy } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 
 import ModalHeader from '@/components/ModalHeader';
@@ -95,7 +95,34 @@ export default function EventInfoModal({
           onClose={onClose}
         />
 
-        <div className="px-8 pt-4 flex justify-end">
+        <div className="px-8 pt-4 flex items-center justify-end gap-2">
+          <button
+            type="button"
+            onClick={() =>
+              onChange({
+                ...event,
+                status: event.status === 'archived' ? 'active' : 'archived',
+              })
+            }
+            className={`inline-flex items-center space-x-2 px-3 py-1.5 text-sm font-medium rounded-lg border transition-colors ${
+              event.status === 'archived'
+                ? 'text-amber-800 bg-amber-50 hover:bg-amber-100 border-amber-300'
+                : 'text-gray-700 bg-gray-50 hover:bg-gray-100 border-gray-200'
+            }`}
+            title="Toggle archived status (click Save to persist)"
+          >
+            {event.status === 'archived' ? (
+              <>
+                <ArchiveRestore className="h-4 w-4" />
+                <span>Restore Event</span>
+              </>
+            ) : (
+              <>
+                <Archive className="h-4 w-4" />
+                <span>Archive Event</span>
+              </>
+            )}
+          </button>
           <button
             type="button"
             onClick={handleCloneEvent}

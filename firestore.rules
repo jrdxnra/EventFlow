@@ -35,7 +35,7 @@ rules_version = '2';
 //   - otherNotes: string (optional, 0..5000)
 //   - eventType: string (optional, 0..100)
 //   - anchorEvent: string (optional, 0..100)
-//   - status: string (optional, enum: draft|active|completed)
+//   - status: string (optional, enum: draft|active|completed|archived)
 //   - color: string (optional, 0..50)
 //   - teamRoles, marketingChannels: list (optional, max 50)
 //   - challengeKits: list (optional, max 20)
@@ -272,7 +272,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'eventEndTime', 0, 50) &&
         (!('eventScope' in data) || data.eventScope in ['team', 'individual']) &&
         (!('profileType' in data) || data.profileType in ['team', 'individual']) &&
-        (!('status' in data) || data.status in ['draft', 'active', 'completed']) &&
+        (!('status' in data) || data.status in ['draft', 'active', 'completed', 'archived']) &&
         isValidPointOfContact(data) &&
         isValidOptionalString(data, 'eventPurpose', 0, 2000) &&
         isValidOptionalList(data, 'teamRoles', 50) &&

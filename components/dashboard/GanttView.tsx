@@ -51,8 +51,14 @@ export default function GanttView({
 }: GanttViewProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const [showMode, setShowMode] = useState<'all' | 'expanded'>('all');
+  const [showArchived, setShowArchived] = useState(false);
   const [density, setDensity] = useState<'compact' | 'comfortable'>('compact');
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
+
+  const archivedCount = useMemo(
+    () => events.filter((e) => e.status === 'archived').length,
+    [events]
+  );
 
   // Build a continuous 3-month window centered on currentDate: [prevMonth, currentMonth, nextMonth]
   const { windowStart, windowEnd, totalDays, months, weekTicks } = useMemo(() => {
@@ -116,15 +122,21 @@ export default function GanttView({
     el.scrollTo({ left: targetLeft, behavior: 'smooth' });
   };
 
-  // Filter events: All events (default so nothing is hidden) or Sidebar-Expanded Only
+  // Exclude archived events by default unless showArchived is toggled on
+  const activeOrAllEvents = useMemo(
+    () => (showArchived ? events : events.filter((e) => e.status !== 'archived')),
+    [events, showArchived]
+  );
+
+  // Filter events: All active events (default) or Sidebar-Expanded Only
   const visibleEvents = useMemo(() => {
     const list =
       showMode === 'expanded' && expandedTimelines.size > 0
-        ? events.filter((e) => expandedTimelines.has(e.id))
-        : events;
+        ? activeOrAllEvents.filter((e) => expandedTimelines.has(e.id))
+        : activeOrAllEvents;
 
     return [...list].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
-  }, [events, showMode, expandedTimelines]);
+  }, [activeOrAllEvents, showMode, expandedTimelines]);
 
   const toggleCollapse = (eventId: string) => {
     setCollapsedIds((prev) => {
@@ -183,7 +195,7 @@ export default function GanttView({
                   : 'text-gray-600 hover:text-gray-900'
               }`}
             >
-              All Events ({events.length})
+              All Events ({activeOrAllEvents.length})
             </button>
             <button
               type="button"
@@ -197,6 +209,20 @@ export default function GanttView({
               Sidebar Selected ({expandedTimelines.size})
             </button>
           </div>
+
+          {archivedCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setShowArchived((v) => !v)}
+              className={`px-2.5 py-1 rounded border font-medium transition-colors ${
+                showArchived
+                  ? 'bg-gray-800 text-white border-gray-800'
+                  : 'bg-gray-50 text-gray-600 border-gray-200 hover:bg-gray-100'
+              }`}
+            >
+              {showArchived ? `Hide Archived (${archivedCount})` : `Show Archived (${archivedCount})`}
+            </button>
+          )}
 
           <div className="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5">
             <button

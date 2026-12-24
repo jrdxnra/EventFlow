@@ -2,6 +2,8 @@
 
 import {
   AlertCircle,
+  Archive,
+  ArchiveRestore,
   ArrowLeft,
   Calendar,
   Check,
@@ -47,6 +49,7 @@ import {
 } from '@/lib/checklist-utils';
 import { ANCHOR_EVENTS } from '@/lib/event-constants';
 import { saveEventLogistics } from '@/lib/firebase-coaches';
+import { updateEvent } from '@/lib/firebase-events';
 import {
   createDefaultActivities,
   createDefaultEquipmentChecklist,
@@ -134,10 +137,37 @@ export default function EventHubPage() {
   const { data: fetchedEvent, isLoading: eventLoading } = useEventQuery(eventId);
   const { data: fetchedLogistics, isLoading: logisticsLoading } = useEventLogisticsQuery(eventId);
   const { data: coaches = [] } = useCoachesQuery();
-  const { invalidateLogistics } = useInvalidateEventFlowQueries();
+  const { invalidateEvent, invalidateEvents, invalidateLogistics } =
+    useInvalidateEventFlowQueries();
+  const [isArchiving, setIsArchiving] = useState(false);
 
   const event = eventId ? (fetchedEvent ?? null) : loadSampleEvent();
   const isLoading = authLoading || (!!user && !!eventId && (eventLoading || logisticsLoading));
+
+  const handleToggleArchive = async () => {
+    if (!eventId || !event) return;
+    const isCurrentlyArchived = event.status === 'archived';
+    const nextStatus = isCurrentlyArchived ? 'active' : 'archived';
+    if (
+      !isCurrentlyArchived &&
+      !confirm(
+        `Archive "${event.name}"? It will be hidden from the active Gantt timeline (you can restore it anytime).`
+      )
+    ) {
+      return;
+    }
+
+    try {
+      setIsArchiving(true);
+      await updateEvent(eventId, { status: nextStatus });
+      await Promise.all([invalidateEvent(eventId), invalidateEvents()]);
+    } catch (error) {
+      console.error('Error toggling archive status:', error);
+      alert('Failed to update archive status. Please try again.');
+    } finally {
+      setIsArchiving(false);
+    }
+  };
 
   // Hydrate editable state once per loaded event
   useEffect(() => {
@@ -383,6 +413,11 @@ export default function EventHubPage() {
                 <h1 className="text-lg sm:text-xl font-semibold text-gray-900 truncate">
                   {event.name}
                 </h1>
+                {event.status === 'archived' && (
+                  <span className="px-2 py-0.5 text-xs font-semibold rounded-full bg-gray-200 text-gray-700 flex-shrink-0">
+                    Archived
+                  </span>
+                )}
                 {anchorBadge && (
                   <span
                     className="px-2 py-0.5 text-xs font-semibold rounded-full text-white flex-shrink-0"
@@ -399,6 +434,36 @@ export default function EventHubPage() {
             </div>
 
             <div className="flex items-center space-x-2">
+              {eventId && (
+                <button
+                  type="button"
+                  onClick={handleToggleArchive}
+                  disabled={isArchiving}
+                  className={`hidden sm:inline-flex items-center space-x-1.5 px-3 py-2 rounded-lg text-sm font-medium border transition-colors disabled:opacity-50 ${
+                    event.status === 'archived'
+                      ? 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                      : 'bg-white text-gray-700 border-gray-300 hover:bg-gray-50'
+                  }`}
+                  title={
+                    event.status === 'archived'
+                      ? 'Restore event to active timeline'
+                      : 'Archive event to hide it from the active Gantt timeline'
+                  }
+                >
+                  {event.status === 'archived' ? (
+                    <>
+                      <ArchiveRestore className="h-4 w-4" />
+                      <span>Restore</span>
+                    </>
+                  ) : (
+                    <>
+                      <Archive className="h-4 w-4" />
+                      <span>Archive</span>
+                    </>
+                  )}
+                </button>
+              )}
+
               <button
                 type="button"
                 onClick={() => setShowCoachBriefModal(true)}
