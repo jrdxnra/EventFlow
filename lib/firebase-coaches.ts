@@ -154,6 +154,8 @@ export interface EventLogistics {
   dayOfSchedule: any[];
   contacts: Contact[];
   equipmentChecklist?: any[];
+  planningChecklist?: any[];
+  quickLinks?: any[];
   createdAt: Date;
   updatedAt: Date;
 }

@@ -5,17 +5,25 @@ import {
   ArrowLeft,
   Calendar,
   Check,
+  ClipboardList,
   Clock,
+  ExternalLink,
+  Link2,
   Mail,
   Package,
+  Plus,
   Save,
+  Trash2,
   User,
+  UserCheck,
   Users,
 } from 'lucide-react';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 
 import ModalButton from '@/components/ModalButton';
+import PlanningChecklistTab from '@/components/hub/PlanningChecklistTab';
+import RoleBriefingsTab from '@/components/hub/RoleBriefingsTab';
 import ActivitiesTab from '@/components/logistics/ActivitiesTab';
 import CoachBriefModal from '@/components/logistics/CoachBriefModal';
 import CompletionModal from '@/components/logistics/CompletionModal';
@@ -30,6 +38,11 @@ import {
   useEventQuery,
   useInvalidateEventFlowQueries,
 } from '@/hooks/useFirestoreQueries';
+import {
+  createChecklistFromTemplate,
+  EventQuickLink,
+  PlanningChecklistItem,
+} from '@/lib/checklist-utils';
 import { ANCHOR_EVENTS } from '@/lib/event-constants';
 import { saveEventLogistics } from '@/lib/firebase-coaches';
 import {
@@ -48,12 +61,25 @@ import {
   printEventSchedule,
 } from '@/lib/logistics-utils';
 
-type LogisticsTab = 'team' | 'activities' | 'schedule' | 'equipment' | 'contacts';
+type HubTab =
+  | 'checklist'
+  | 'briefings'
+  | 'team'
+  | 'activities'
+  | 'schedule'
+  | 'equipment'
+  | 'contacts';
 
-export default function EventLogistics() {
+export default function EventHubPage() {
   const { user, isLoading: authLoading } = useAuth();
   const [eventId, setEventId] = useState<string | null>(null);
-  const [activeTab, setActiveTab] = useState<LogisticsTab>('team');
+  const [activeTab, setActiveTab] = useState<HubTab>('checklist');
+
+  const [planningChecklist, setPlanningChecklist] = useState<PlanningChecklistItem[]>([]);
+  const [quickLinks, setQuickLinks] = useState<EventQuickLink[]>([]);
+  const [newLinkLabel, setNewLinkLabel] = useState('');
+  const [newLinkValue, setNewLinkValue] = useState('');
+  const [showAddLink, setShowAddLink] = useState(false);
 
   const [teamMembers, setTeamMembers] = useState<LogisticsTeamMember[]>([]);
   const [activities, setActivities] = useState<EventActivity[]>([]);
@@ -82,6 +108,15 @@ export default function EventLogistics() {
   useEffect(() => {
     const urlParams = new URLSearchParams(window.location.search);
     setEventId(urlParams.get('eventId'));
+    const tabParam = urlParams.get('tab') as HubTab | null;
+    if (
+      tabParam &&
+      ['checklist', 'briefings', 'team', 'activities', 'schedule', 'equipment', 'contacts'].includes(
+        tabParam
+      )
+    ) {
+      setActiveTab(tabParam);
+    }
   }, []);
 
   const { data: fetchedEvent, isLoading: eventLoading } = useEventQuery(eventId);
@@ -99,6 +134,8 @@ export default function EventLogistics() {
     if (hydratedForEventRef.current === hydrationKey) return;
     hydratedForEventRef.current = hydrationKey;
 
+    const defaultTemplateType = event.eventType === 'popup-class' ? 'popup' : 'major';
+
     if (fetchedLogistics) {
       setTeamMembers(fetchedLogistics.teamMembers || []);
       setActivities(fetchedLogistics.activities || []);
@@ -109,11 +146,19 @@ export default function EventLogistics() {
           ? fetchedLogistics.equipmentChecklist
           : createDefaultEquipmentChecklist(event)
       );
+      setPlanningChecklist(
+        fetchedLogistics.planningChecklist && fetchedLogistics.planningChecklist.length > 0
+          ? fetchedLogistics.planningChecklist
+          : createChecklistFromTemplate(defaultTemplateType)
+      );
+      setQuickLinks(fetchedLogistics.quickLinks || []);
     } else {
       setTeamMembers(createDefaultTeam(event));
       setActivities(createDefaultActivities(event));
       setDayOfSchedule(createDefaultSchedule(event));
       setEquipmentChecklist(createDefaultEquipmentChecklist(event));
+      setPlanningChecklist(createChecklistFromTemplate(defaultTemplateType));
+      setQuickLinks([]);
       setContacts([]);
     }
   }, [event, fetchedLogistics, isLoading]);
@@ -123,6 +168,8 @@ export default function EventLogistics() {
     activities?: EventActivity[];
     dayOfSchedule?: DayOfSchedule[];
     equipmentChecklist?: EquipmentItem[];
+    planningChecklist?: PlanningChecklistItem[];
+    quickLinks?: EventQuickLink[];
     contacts?: LogisticsContact[];
   }) => {
     if (!eventId) return;
@@ -134,16 +181,34 @@ export default function EventLogistics() {
         activities: overrides?.activities ?? activities,
         dayOfSchedule: overrides?.dayOfSchedule ?? dayOfSchedule,
         equipmentChecklist: overrides?.equipmentChecklist ?? equipmentChecklist,
+        planningChecklist: overrides?.planningChecklist ?? planningChecklist,
+        quickLinks: overrides?.quickLinks ?? quickLinks,
         contacts: overrides?.contacts ?? contacts,
       });
       await invalidateLogistics(eventId);
       setSaveStatus('saved');
       setTimeout(() => setSaveStatus('idle'), 2000);
     } catch (error) {
-      console.error('Error saving logistics to Firebase:', error);
+      console.error('Error saving event hub data to Firebase:', error);
       setSaveStatus('error');
       setTimeout(() => setSaveStatus('idle'), 3000);
     }
+  };
+
+  const handleAddQuickLink = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!newLinkLabel.trim() || !newLinkValue.trim()) return;
+    setQuickLinks((prev) => [
+      ...prev,
+      {
+        id: `link-${Date.now()}`,
+        label: newLinkLabel.trim(),
+        urlOrRef: newLinkValue.trim(),
+      },
+    ]);
+    setNewLinkLabel('');
+    setNewLinkValue('');
+    setShowAddLink(false);
   };
 
   const isLogisticsComplete = () => {
@@ -164,7 +229,7 @@ export default function EventLogistics() {
       <div className="min-h-screen flex items-center justify-center">
         <div className="text-center">
           <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-primary-600 mx-auto mb-4"></div>
-          <p className="text-gray-600">Loading logistics...</p>
+          <p className="text-gray-600">Loading Event Hub...</p>
         </div>
       </div>
     );
@@ -187,53 +252,69 @@ export default function EventLogistics() {
   }
 
   const anchorBadge = ANCHOR_EVENTS.find((a) => a.value === event.anchorEvent);
-  const packedEquipmentCount = equipmentChecklist.filter((i) => i.packed).length;
+  const completedTasks = planningChecklist.filter((i) => i.status === 'completed').length;
+  const assignedCoaches = teamMembers.filter((m) => m.name !== 'Unassigned');
+  const confirmedCoaches = assignedCoaches.filter((m) => m.status === 'confirmed').length;
+  const packedEquipment = equipmentChecklist.filter((i) => i.packed).length;
 
-  const progressTabs = [
+  const hubTabs: Array<{
+    id: HubTab;
+    label: string;
+    icon: typeof ClipboardList;
+    badge: string;
+    complete: boolean;
+  }> = [
     {
-      id: 'team' as const,
+      id: 'checklist',
+      label: 'Planning Checklist',
+      icon: ClipboardList,
+      badge: `${completedTasks}/${planningChecklist.length}`,
+      complete: planningChecklist.length > 0 && completedTasks === planningChecklist.length,
+    },
+    {
+      id: 'briefings',
+      label: 'Role Briefings',
+      icon: UserCheck,
+      badge: 'Auto',
+      complete: assignedCoaches.length > 0 || planningChecklist.some((i) => i.personInCharge),
+    },
+    {
+      id: 'team',
       label: 'Team & Stations',
       icon: Users,
-      number: 1,
+      badge: `${confirmedCoaches}/${teamMembers.length}`,
       complete: teamMembers.some((m) => m.role === 'Event Lead' && m.name !== 'Unassigned'),
-      description: 'Assign & confirm coaches',
     },
     {
-      id: 'activities' as const,
+      id: 'activities',
       label: 'Stations & Flow',
       icon: Calendar,
-      number: 2,
+      badge: `${activities.length}`,
       complete: activities.length > 0,
-      description: 'Challenge stations & leaders',
     },
     {
-      id: 'schedule' as const,
+      id: 'schedule',
       label: 'Day Schedule',
       icon: Clock,
-      number: 3,
+      badge: `${dayOfSchedule.length}`,
       complete: dayOfSchedule.length > 0,
-      description: 'Setup, run, teardown',
     },
     {
-      id: 'equipment' as const,
+      id: 'equipment',
       label: 'Equipment Kit',
       icon: Package,
-      number: 4,
-      complete:
-        equipmentChecklist.length > 0 && packedEquipmentCount === equipmentChecklist.length,
-      description: `${packedEquipmentCount}/${equipmentChecklist.length} packed`,
+      badge: `${packedEquipment}/${equipmentChecklist.length}`,
+      complete: equipmentChecklist.length > 0 && packedEquipment === equipmentChecklist.length,
     },
     {
-      id: 'contacts' as const,
-      label: 'Contact List',
+      id: 'contacts',
+      label: 'Contacts',
       icon: User,
-      number: 5,
+      badge: `${contacts.length}`,
       complete: contacts.length > 0,
-      description: 'Venue & key contacts',
     },
   ];
 
-  const sortedSchedule = [...dayOfSchedule].sort((a, b) => a.time.localeCompare(b.time));
   const coachBrief = generateCoachBriefEmail(
     event,
     teamMembers,
@@ -252,252 +333,298 @@ export default function EventLogistics() {
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <header className="bg-white shadow-sm border-b">
+      <header className="bg-white shadow-sm border-b sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-between py-4">
-            <Link href="/" className="flex items-center space-x-2 text-gray-600 hover:text-gray-900">
-              <ArrowLeft className="h-5 w-5" />
-              <span>Back to Calendar</span>
+          <div className="flex items-center justify-between py-4 gap-4">
+            <Link
+              href="/"
+              className="flex items-center space-x-2 text-gray-600 hover:text-gray-900 text-sm font-medium"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span className="hidden sm:inline">Back to Calendar</span>
             </Link>
-            <div className="text-center">
+
+            <div className="text-center min-w-0">
               <div className="flex items-center justify-center space-x-2">
-                <h1 className="text-xl font-semibold text-gray-900">Day-of Logistics</h1>
+                <h1 className="text-lg sm:text-xl font-semibold text-gray-900 truncate">
+                  {event.name}
+                </h1>
                 {anchorBadge && (
                   <span
-                    className="px-2 py-0.5 text-xs font-semibold rounded-full text-white"
+                    className="px-2 py-0.5 text-xs font-semibold rounded-full text-white flex-shrink-0"
                     style={{ backgroundColor: anchorBadge.color }}
                   >
                     {anchorBadge.shortLabel}
                   </span>
                 )}
               </div>
-              <p className="text-sm text-gray-500">{event.name}</p>
+              <p className="text-xs sm:text-sm text-gray-500 truncate">
+                {event.date || 'Date TBD'} • {event.time || 'TBD'}–{event.eventEndTime || 'TBD'} •{' '}
+                {event.location || 'Location TBD'}
+              </p>
             </div>
-            {saveStatus === 'saving' ? (
+
+            <div className="flex items-center space-x-2">
               <button
-                disabled
-                className="flex items-center space-x-2 px-4 py-2 bg-gray-100 text-gray-600 border border-gray-200 rounded-lg font-medium cursor-not-allowed"
+                type="button"
+                onClick={() => setShowCoachBriefModal(true)}
+                className="hidden md:inline-flex items-center space-x-1.5 px-3 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium"
               >
-                <div className="animate-spin rounded-full h-4 w-4 border-2 border-gray-300 border-t-gray-600"></div>
-                <span className="hidden md:inline">Saving...</span>
+                <Mail className="h-4 w-4" />
+                <span>Coach Email</span>
               </button>
-            ) : saveStatus === 'saved' ? (
-              <button className="flex items-center space-x-2 px-4 py-2 bg-green-100 text-green-800 border border-green-200 rounded-lg font-medium">
-                <Check className="h-4 w-4" />
-                <span className="hidden md:inline">Saved!</span>
-              </button>
-            ) : saveStatus === 'error' ? (
-              <button className="flex items-center space-x-2 px-4 py-2 bg-red-100 text-red-800 border border-red-200 rounded-lg font-medium">
-                <AlertCircle className="h-4 w-4" />
-                <span className="hidden md:inline">Error</span>
-              </button>
-            ) : (
-              <ModalButton
-                variant="save"
-                onClick={() => persistLogistics()}
-                icon={<Save className="h-4 w-4" />}
-              >
-                Save
-              </ModalButton>
-            )}
+
+              {saveStatus === 'saving' ? (
+                <button
+                  disabled
+                  className="flex items-center space-x-2 px-4 py-2 bg-gray-100 text-gray-600 border border-gray-200 rounded-lg font-medium cursor-not-allowed text-sm"
+                >
+                  <div className="animate-spin rounded-full h-4 w-4 border-2 border-gray-300 border-t-gray-600"></div>
+                  <span className="hidden sm:inline">Saving...</span>
+                </button>
+              ) : saveStatus === 'saved' ? (
+                <button className="flex items-center space-x-2 px-4 py-2 bg-green-100 text-green-800 border border-green-200 rounded-lg font-medium text-sm">
+                  <Check className="h-4 w-4" />
+                  <span className="hidden sm:inline">Saved!</span>
+                </button>
+              ) : saveStatus === 'error' ? (
+                <button className="flex items-center space-x-2 px-4 py-2 bg-red-100 text-red-800 border border-red-200 rounded-lg font-medium text-sm">
+                  <AlertCircle className="h-4 w-4" />
+                  <span className="hidden sm:inline">Error</span>
+                </button>
+              ) : (
+                <ModalButton
+                  variant="save"
+                  onClick={() => persistLogistics()}
+                  icon={<Save className="h-4 w-4" />}
+                >
+                  Save
+                </ModalButton>
+              )}
+            </div>
           </div>
         </div>
       </header>
 
       {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Completion Progress */}
-        <div className="bg-white rounded-lg shadow-sm border mb-8">
-          <div className="p-6">
-            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
+      <main className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        {/* Manager Snapshot + Quick Links */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Readiness Summary */}
+          <div className="lg:col-span-2 bg-white rounded-lg shadow-sm border p-5">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
               <div>
-                <h3 className="text-xl font-semibold text-gray-900">Logistics Planning Progress</h3>
-                <p className="text-sm text-gray-600 mt-1">
-                  Complete all sections below to finish your logistics planning
+                <h2 className="text-base font-semibold text-gray-900">Event Hub Readiness</h2>
+                <p className="text-xs text-gray-500">
+                  Track committee checklist progress, coach confirmations, and day-of prep in one place
                 </p>
               </div>
-              <div className="flex items-center space-x-3">
+              <div className="flex items-center gap-2">
                 <button
                   type="button"
-                  onClick={() => setShowCoachBriefModal(true)}
-                  className="inline-flex items-center space-x-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium transition-colors"
+                  onClick={handlePrint}
+                  className="px-3 py-1.5 text-xs font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg"
                 >
-                  <Mail className="h-4 w-4" />
-                  <span>Coach Brief Email</span>
+                  Print Run-of-Show
                 </button>
                 {isLogisticsComplete() && (
-                  <ModalButton
-                    variant="logistics"
+                  <button
+                    type="button"
                     onClick={() => setShowCompletionModal(true)}
-                    icon={<Check className="h-4 w-4" />}
+                    className="px-3 py-1.5 text-xs font-medium text-green-800 bg-green-100 hover:bg-green-200 rounded-lg"
                   >
-                    Review &amp; Complete
-                  </ModalButton>
+                    Summary
+                  </button>
                 )}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
-              {progressTabs.map((tab) => {
-                const Icon = tab.icon;
-                return (
-                  <div
-                    key={tab.id}
-                    className={`p-4 rounded-lg border-2 transition-all ${
-                      tab.complete
-                        ? 'border-green-200 bg-green-50'
-                        : 'border-gray-200 bg-gray-50'
-                    }`}
-                  >
-                    <div className="flex items-center space-x-3 mb-2">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
-                          tab.complete ? 'bg-green-500 text-white' : 'bg-gray-300 text-gray-600'
-                        }`}
-                      >
-                        {tab.complete ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
-                      </div>
-                      <div className="min-w-0">
-                        <h4
-                          className={`font-medium text-sm truncate ${
-                            tab.complete ? 'text-green-900' : 'text-gray-900'
-                          }`}
-                        >
-                          {tab.label}
-                        </h4>
-                        <p
-                          className={`text-xs truncate ${
-                            tab.complete ? 'text-green-700' : 'text-gray-600'
-                          }`}
-                        >
-                          {tab.complete ? 'Ready' : tab.description}
-                        </p>
-                      </div>
-                    </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <button
+                type="button"
+                onClick={() => setActiveTab('checklist')}
+                className="text-left p-3 rounded-lg border bg-gray-50 hover:bg-gray-100 transition-colors"
+              >
+                <div className="text-xs text-gray-500">Checklist Tasks</div>
+                <div className="text-xl font-bold text-gray-900 mt-0.5">
+                  {completedTasks}/{planningChecklist.length}
+                </div>
+                <div className="text-xs text-green-700 mt-0.5">
+                  {planningChecklist.length > 0
+                    ? `${Math.round((completedTasks / planningChecklist.length) * 100)}% done`
+                    : 'No tasks'}
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('team')}
+                className="text-left p-3 rounded-lg border bg-gray-50 hover:bg-gray-100 transition-colors"
+              >
+                <div className="text-xs text-gray-500">Coaches Confirmed</div>
+                <div className="text-xl font-bold text-gray-900 mt-0.5">
+                  {confirmedCoaches}/{teamMembers.length}
+                </div>
+                <div className="text-xs text-blue-700 mt-0.5">
+                  {assignedCoaches.length} assigned
+                </div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('equipment')}
+                className="text-left p-3 rounded-lg border bg-gray-50 hover:bg-gray-100 transition-colors"
+              >
+                <div className="text-xs text-gray-500">Equipment Packed</div>
+                <div className="text-xl font-bold text-gray-900 mt-0.5">
+                  {packedEquipment}/{equipmentChecklist.length}
+                </div>
+                <div className="text-xs text-gray-600 mt-0.5">Kit readiness</div>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => setActiveTab('briefings')}
+                className="text-left p-3 rounded-lg border bg-indigo-50/70 hover:bg-indigo-100/70 border-indigo-200 transition-colors"
+              >
+                <div className="text-xs text-indigo-700">Role Briefings</div>
+                <div className="text-xl font-bold text-indigo-900 mt-0.5">Ready</div>
+                <div className="text-xs text-indigo-700 mt-0.5">Copy per person →</div>
+              </button>
+            </div>
+          </div>
+
+          {/* Pinned Quick Links & Ticket IDs */}
+          <div className="bg-white rounded-lg shadow-sm border p-5 flex flex-col justify-between">
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center space-x-1.5">
+                  <Link2 className="h-4 w-4 text-primary-600" />
+                  <h2 className="text-base font-semibold text-gray-900">Pinned Links &amp; IDs</h2>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setShowAddLink((v) => !v)}
+                  className="text-xs font-medium text-primary-600 hover:text-primary-700 inline-flex items-center space-x-1"
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  <span>Add</span>
+                </button>
+              </div>
+
+              {showAddLink && (
+                <form onSubmit={handleAddQuickLink} className="space-y-2 mb-3 p-2.5 bg-gray-50 rounded border">
+                  <input
+                    type="text"
+                    placeholder="Label (e.g., GEMS Ticket, Wave Tracker)"
+                    value={newLinkLabel}
+                    onChange={(e) => setNewLinkLabel(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border rounded bg-white"
+                    required
+                  />
+                  <input
+                    type="text"
+                    placeholder="URL or Ticket ID (e.g., ID: 524292 or https://...)"
+                    value={newLinkValue}
+                    onChange={(e) => setNewLinkValue(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border rounded bg-white"
+                    required
+                  />
+                  <div className="flex justify-end gap-2">
                     <button
-                      onClick={() => setActiveTab(tab.id)}
-                      className={`w-full text-sm font-medium py-1.5 px-3 rounded transition-colors ${
-                        tab.complete
-                          ? 'bg-green-100 text-green-800 hover:bg-green-200'
-                          : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'
-                      }`}
+                      type="button"
+                      onClick={() => setShowAddLink(false)}
+                      className="text-xs text-gray-500"
                     >
-                      {tab.complete ? 'Review' : 'Open'}
+                      Cancel
+                    </button>
+                    <button
+                      type="submit"
+                      className="px-2.5 py-1 text-xs bg-primary-600 text-white rounded"
+                    >
+                      Pin
                     </button>
                   </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Day-of Schedule Preview */}
-        <div className="bg-white rounded-lg shadow-sm border mb-8">
-          <div className="p-6 border-b">
-            <div className="flex flex-wrap justify-between items-center gap-3">
-              <div>
-                <h2 className="text-xl font-semibold text-gray-900">Day-of Schedule Preview</h2>
-                <p className="text-gray-600 mt-1">
-                  Your event day timeline. Use the setup tabs below to configure stations, coaches,
-                  equipment, and schedule items.
-                </p>
-              </div>
-              <ModalButton
-                variant="logistics"
-                onClick={handlePrint}
-                icon={
-                  <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path
-                      strokeLinecap="round"
-                      strokeLinejoin="round"
-                      strokeWidth={2}
-                      d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"
-                    />
-                  </svg>
-                }
-              >
-                Print Schedule
-              </ModalButton>
-            </div>
-          </div>
-
-          <div className="p-6">
-            <div className="space-y-2">
-              {sortedSchedule.length > 0 ? (
-                sortedSchedule.map((item) => (
-                  <div
-                    key={item.id}
-                    className="bg-white border border-gray-200 rounded-lg overflow-hidden"
-                  >
-                    <div className="flex items-center justify-between p-4 hover:bg-gray-50 transition-colors">
-                      <div className="flex items-center space-x-3">
-                        <div className="text-sm font-medium text-gray-900 min-w-[60px]">
-                          {item.time}
-                        </div>
-                        <div className="flex-1">
-                          <div className="font-medium text-gray-900">{item.activity}</div>
-                          <div className="text-sm text-gray-600">{item.location}</div>
-                        </div>
-                      </div>
-                      <span className="text-xs text-gray-500 bg-gray-100 px-2 py-1 rounded">
-                        {item.responsible}
-                      </span>
-                    </div>
-                    {item.notes && (
-                      <div className="px-4 pb-4">
-                        <div className="text-sm text-gray-600 bg-gray-50 p-3 rounded">
-                          <span className="font-medium">Notes:</span> {item.notes}
-                        </div>
-                      </div>
-                    )}
-                  </div>
-                ))
-              ) : (
-                <div className="text-center py-8 text-gray-500">
-                  <Clock className="h-12 w-12 mx-auto mb-4 text-gray-300" />
-                  <p>
-                    No schedule items yet. Use the Day Schedule tab below to build your day-of
-                    timeline.
-                  </p>
-                </div>
+                </form>
               )}
+
+              <div className="space-y-1.5 max-h-32 overflow-y-auto">
+                {quickLinks.length === 0 ? (
+                  <p className="text-xs text-gray-500">
+                    Pin GEMS ticket IDs, GUTS move tickets, Wave Tracker, or FAQ docs here.
+                  </p>
+                ) : (
+                  quickLinks.map((link) => {
+                    const isUrl = /^https?:\/\//i.test(link.urlOrRef);
+                    return (
+                      <div
+                        key={link.id}
+                        className="flex items-center justify-between text-xs bg-gray-50 px-2.5 py-1.5 rounded border"
+                      >
+                        <div className="min-w-0 truncate">
+                          <span className="font-medium text-gray-800">{link.label}: </span>
+                          {isUrl ? (
+                            <a
+                              href={link.urlOrRef}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="text-primary-600 hover:underline inline-flex items-center space-x-1"
+                            >
+                              <span className="truncate">{link.urlOrRef}</span>
+                              <ExternalLink className="h-3 w-3 flex-shrink-0" />
+                            </a>
+                          ) : (
+                            <span className="text-gray-600">{link.urlOrRef}</span>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setQuickLinks((prev) => prev.filter((l) => l.id !== link.id))
+                          }
+                          className="text-gray-400 hover:text-red-600 ml-2 flex-shrink-0"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })
+                )}
+              </div>
             </div>
           </div>
         </div>
 
-        {/* Setup Tabs */}
-        <div className="bg-white rounded-lg shadow-sm border mb-8">
+        {/* Unified Hub Tabs */}
+        <div className="bg-white rounded-lg shadow-sm border">
           <div className="border-b">
-            <div className="px-6 py-4">
-              <h3 className="text-lg font-semibold text-gray-900">Setup Your Day-of Schedule</h3>
-              <p className="text-sm text-gray-600 mt-1">
-                Configure the components that will build your event day timeline.
-              </p>
-            </div>
-            <nav className="flex space-x-8 px-6 overflow-x-auto">
-              {progressTabs.map((tab) => {
+            <nav className="flex space-x-6 px-6 overflow-x-auto">
+              {hubTabs.map((tab) => {
                 const Icon = tab.icon;
+                const isActive = activeTab === tab.id;
                 return (
                   <button
                     key={tab.id}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`flex items-center space-x-2 py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap ${
-                      activeTab === tab.id
+                    className={`flex items-center space-x-2 py-4 px-1 border-b-2 font-medium text-sm whitespace-nowrap transition-colors ${
+                      isActive
                         ? 'border-primary-500 text-primary-600'
                         : 'border-transparent text-gray-500 hover:text-gray-700 hover:border-gray-300'
                     }`}
                   >
-                    <div
-                      className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
-                        activeTab === tab.id
-                          ? 'bg-primary-500 text-white'
-                          : 'bg-gray-200 text-gray-600'
-                      }`}
-                    >
-                      {tab.number}
-                    </div>
                     <Icon className="h-4 w-4" />
                     <span>{tab.label}</span>
+                    <span
+                      className={`px-2 py-0.5 text-xs rounded-full ${
+                        tab.complete
+                          ? 'bg-green-100 text-green-800'
+                          : isActive
+                            ? 'bg-primary-100 text-primary-700'
+                            : 'bg-gray-100 text-gray-600'
+                      }`}
+                    >
+                      {tab.badge}
+                    </span>
                   </button>
                 );
               })}
@@ -505,6 +632,23 @@ export default function EventLogistics() {
           </div>
 
           <div className="p-6">
+            {activeTab === 'checklist' && (
+              <PlanningChecklistTab
+                eventName={event.name}
+                items={planningChecklist}
+                onChange={setPlanningChecklist}
+              />
+            )}
+
+            {activeTab === 'briefings' && (
+              <RoleBriefingsTab
+                event={event}
+                checklist={planningChecklist}
+                teamMembers={teamMembers}
+                schedule={dayOfSchedule}
+              />
+            )}
+
             {activeTab === 'team' && (
               <TeamTab
                 teamMembers={teamMembers}
@@ -595,7 +739,7 @@ export default function EventLogistics() {
 
       <CompletionModal
         isOpen={showCompletionModal}
-        assignedTeamCount={teamMembers.filter((m) => m.name !== 'Unassigned').length}
+        assignedTeamCount={assignedCoaches.length}
         activitiesCount={activities.length}
         scheduleCount={dayOfSchedule.length}
         contactsCount={contacts.length}

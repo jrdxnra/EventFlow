@@ -94,7 +94,8 @@ rules_version = '2';
 // Document ID: auto-generated {logisticsId}
 // Fields:
 //   - eventId: string (required, 1..128, immutable)
-//   - teamMembers, activities, dayOfSchedule, contacts, equipmentChecklist: list (optional, max 100)
+//   - teamMembers, activities, dayOfSchedule, contacts, equipmentChecklist, planningChecklist: list (optional, max 100)
+//   - quickLinks: list (optional, max 50)
 //   - createdAt: timestamp (optional, immutable)
 //   - updatedAt: timestamp (optional)
 //   - id: string (optional, 0..128)
@@ -355,6 +356,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
           'id', 'eventId', 'teamMembers', 'activities',
           'dayOfSchedule', 'contacts', 'equipmentChecklist',
+          'planningChecklist', 'quickLinks',
           'createdAt', 'updatedAt'
         ]) &&
         hasRequiredFields(['eventId']) &&
@@ -364,6 +366,8 @@ service cloud.firestore {
         isValidOptionalList(data, 'dayOfSchedule', 100) &&
         isValidOptionalList(data, 'contacts', 100) &&
         isValidOptionalList(data, 'equipmentChecklist', 100) &&
+        isValidOptionalList(data, 'planningChecklist', 100) &&
+        isValidOptionalList(data, 'quickLinks', 50) &&
         isValidOptionalTimestamp(data, 'createdAt') &&
         isValidOptionalTimestamp(data, 'updatedAt') &&
         isValidOptionalString(data, 'id', 0, 128);

@@ -976,7 +976,8 @@ export default function EventSetup() {
           <div className="bg-blue-50 border border-blue-200 rounded-lg p-4">
             <h4 className="font-semibold text-blue-900 mb-2">What happens next?</h4>
             <ul className="text-sm text-blue-800 space-y-1">
-              <li>• AI will generate a customized marketing timeline</li>
+              <li>• EventFlow will automatically generate your prep &amp; marketing timeline</li>
+              <li>• Your Event Hub will open with your Planning Checklist, Role Briefings, and Day-of Logistics</li>
               <li>• We'll create team role assignments</li>
               <li>• Automated venue booking templates will be prepared</li>
               <li>• Marketing materials will be generated</li>
