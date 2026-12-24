@@ -52,7 +52,7 @@ export default function GanttView({
 }: GanttViewProps) {
   const scrollContainerRef = useRef<HTMLDivElement>(null);
   const lastTodayTriggerRef = useRef(todayTrigger);
-  const [showMode, setShowMode] = useState<'all' | 'expanded'>('all');
+  const [viewMode, setViewMode] = useState<'overview' | 'expanded' | 'selected'>('expanded');
   const [showArchived, setShowArchived] = useState(false);
   const [density, setDensity] = useState<'compact' | 'comfortable'>('compact');
   const [collapsedIds, setCollapsedIds] = useState<Set<string>>(new Set());
@@ -128,15 +128,15 @@ export default function GanttView({
     [events, showArchived]
   );
 
-  // Filter events: All active events (default) or Sidebar-Expanded Only
+  // Filter events: All active events (overview/expanded) or Sidebar-Selected Only
   const visibleEvents = useMemo(() => {
     const list =
-      showMode === 'expanded' && expandedTimelines.size > 0
+      viewMode === 'selected' && expandedTimelines.size > 0
         ? activeOrAllEvents.filter((e) => expandedTimelines.has(e.id))
         : activeOrAllEvents;
 
     return [...list].sort((a, b) => (a.date || '9999').localeCompare(b.date || '9999'));
-  }, [activeOrAllEvents, showMode, expandedTimelines]);
+  }, [activeOrAllEvents, viewMode, expandedTimelines]);
 
   const toggleCollapse = (eventId: string) => {
     setCollapsedIds((prev) => {
@@ -147,8 +147,14 @@ export default function GanttView({
     });
   };
 
-  const collapseAll = () => setCollapsedIds(new Set(visibleEvents.map((e) => e.id)));
-  const expandAll = () => setCollapsedIds(new Set());
+  const selectViewMode = (mode: 'overview' | 'expanded' | 'selected') => {
+    setViewMode(mode);
+    if (mode === 'overview') {
+      setCollapsedIds(new Set(activeOrAllEvents.map((e) => e.id)));
+    } else {
+      setCollapsedIds(new Set());
+    }
+  };
 
   const today = new Date();
   const todayOffset = dayOffsetFor(today);
@@ -184,29 +190,44 @@ export default function GanttView({
     <div className="px-4 sm:px-6 py-3 flex flex-col h-full">
       {/* Compact Gantt Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 text-xs">
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {/* Unified 3-Way View Pill */}
           <div className="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5">
             <button
               type="button"
-              onClick={() => setShowMode('all')}
+              onClick={() => selectViewMode('overview')}
               className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                showMode === 'all'
+                viewMode === 'overview'
                   ? 'bg-white text-gray-900 shadow-sm'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
+              title="Show all events collapsed into 1-line summary bars"
             >
-              All Events ({activeOrAllEvents.length})
+              Overview ({activeOrAllEvents.length})
             </button>
             <button
               type="button"
-              onClick={() => setShowMode('expanded')}
+              onClick={() => selectViewMode('expanded')}
               className={`px-2.5 py-1 rounded font-medium transition-colors ${
-                showMode === 'expanded'
+                viewMode === 'expanded'
                   ? 'bg-white text-gray-900 shadow-sm'
                   : 'text-gray-600 hover:text-gray-900'
               }`}
+              title="Show all events expanded with all milestone rows"
             >
-              Sidebar Selected ({expandedTimelines.size})
+              Expanded ({activeOrAllEvents.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => selectViewMode('selected')}
+              className={`px-2.5 py-1 rounded font-medium transition-colors ${
+                viewMode === 'selected'
+                  ? 'bg-white text-gray-900 shadow-sm'
+                  : 'text-gray-600 hover:text-gray-900'
+              }`}
+              title="Show only events selected/expanded in the left sidebar"
+            >
+              Selected ({expandedTimelines.size})
             </button>
           </div>
 
@@ -223,7 +244,13 @@ export default function GanttView({
               {showArchived ? `Hide Archived (${archivedCount})` : `Show Archived (${archivedCount})`}
             </button>
           )}
+        </div>
 
+        <div className="flex items-center gap-2">
+          <span className="hidden md:inline text-gray-400">
+            Scroll horizontally across {months[0]?.label.split(' ')[0]} –{' '}
+            {months[2]?.label.split(' ')[0]}
+          </span>
           <div className="inline-flex rounded-md border border-gray-200 bg-gray-50 p-0.5">
             <button
               type="button"
@@ -248,27 +275,6 @@ export default function GanttView({
               Comfy
             </button>
           </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <span className="hidden md:inline text-gray-400">
-            Scroll horizontally across {months[0]?.label.split(' ')[0]} –{' '}
-            {months[2]?.label.split(' ')[0]}
-          </span>
-          <button
-            type="button"
-            onClick={expandAll}
-            className="px-2 py-1 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded"
-          >
-            Expand All
-          </button>
-          <button
-            type="button"
-            onClick={collapseAll}
-            className="px-2 py-1 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded"
-          >
-            Collapse All
-          </button>
         </div>
       </div>
 
