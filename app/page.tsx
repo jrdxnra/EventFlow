@@ -8,6 +8,7 @@ import { useState, useEffect, useMemo, useRef } from 'react';
 import EventSidebar from '@/components/Sidebar';
 import UserProfile from '@/components/UserProfile';
 import EventInfoModal from '@/components/dashboard/EventInfoModal';
+import GanttView from '@/components/dashboard/GanttView';
 import TimelineItemModal from '@/components/dashboard/TimelineItemModal';
 import { useAuth } from '@/contexts/AuthContext';
 import {
@@ -832,157 +833,15 @@ export default function Home() {
 
             {/* Gantt Timeline */}
             {viewMode === 'gantt' && (
-              <div className="px-4 sm:px-6 lg:px-8 py-6 overflow-y-auto h-full">
-                {isLoading ? (
-                  <div className="text-center py-8">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600 mx-auto mb-4"></div>
-                    <p className="text-gray-600">Loading timeline...</p>
-                  </div>
-                ) : events.length === 0 ? (
-                  <div className="text-center py-8">
-                    <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                    <h4 className="text-lg font-medium text-gray-900 mb-2">No events yet</h4>
-                    <p className="text-gray-600 mb-4">Create your first event to see the timeline</p>
-                    <Link href="/event-setup" className="btn-primary">
-                      <Plus className="h-4 w-4 mr-2" />
-                        Create Event
-                    </Link>
-                  </div>
-                ) : generateGanttData.length === 0 ? (
-                  <div className="text-center py-8">
-                    <BarChart3 className="h-12 w-12 text-gray-400 mx-auto mb-4" />
-                    <h4 className="text-lg font-medium text-gray-900 mb-2">No timeline items to display</h4>
-                    <p className="text-gray-600 mb-4">Expand events in the sidebar to see their timeline items</p>
-                  </div>
-                ) : (
-                  <div className="space-y-4">
-                    {/* Gantt Chart Header */}
-                    <div className="mb-6">
-                    </div>
-                      
-
-                      
-                    {/* Gantt Chart */}
-                    <div className="bg-white border rounded-lg overflow-hidden">
-                      {/* Time Axis */}
-                      <div className="border-b bg-gray-50 p-3">
-                        <div className="flex justify-between text-xs text-gray-600 mb-2">
-                          <span>Timeline</span>
-                          <span>{formatGanttDate(new Date(currentDate.getFullYear(), currentDate.getMonth(), 1))} - {formatGanttDate(new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0))}</span>
-                        </div>
-                        {/* Week Labels */}
-                        <div className="flex relative">
-                          {getWeekGridLines.map((week, index) => (
-                            <div
-                              key={index}
-                              className="absolute text-xs text-gray-500 font-medium"
-                              style={{ 
-                                left: `${week.start}%`,
-                                transform: 'translateX(-50%)',
-                              }}
-                            >
-                              {week.label}
-                            </div>
-                          ))}
-                        </div>
-                      </div>
-                        
-                      {/* Gantt Bars */}
-                      <div className="p-4 space-y-3">
-                        {generateGanttData.map((item) => (
-                          <motion.div
-                            key={item.id}
-                            initial={{ opacity: 0, x: -20 }}
-                            animate={{ opacity: 1, x: 0 }}
-                            className="flex items-center space-x-4"
-                          >
-                            {/* Task Info */}
-                            <div className="w-48 flex-shrink-0">
-                              <div className="flex items-center space-x-2">
-                                <div 
-                                  className="w-3 h-3 rounded-full"
-                                  style={{ backgroundColor: item.eventColor }}
-                                ></div>
-                                <div>
-                                  <p className="text-sm font-medium text-gray-900 truncate" title={item.task}>{abbreviateTitle(item.task)}</p>
-                                  <p className="text-xs text-gray-500">{item.eventName}</p>
-                                </div>
-                              </div>
-                            </div>
-                              
-                            {/* Timeline Bar */}
-                            <div className="flex-1 relative">
-                              <div className="relative h-8 bg-gray-100 rounded-lg overflow-hidden">
-                                {/* Week Grid Lines */}
-                                {getWeekGridLines.map((week, index) => (
-                                  <div
-                                    key={index}
-                                    className="absolute top-0 bottom-0 border-l border-gray-300"
-                                    style={{ left: `${week.start}%` }}
-                                  />
-                                ))}
-                                  
-                                {/* Today Indicator */}
-                                {(() => {
-                                  const today = new Date();
-                                  const startOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth(), 1);
-                                  const endOfMonth = new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0);
-                                    
-                                  // Only show if today is within the current month view
-                                  if (today >= startOfMonth && today <= endOfMonth) {
-                                    const todayPercent = ((today.getTime() - startOfMonth.getTime()) / (endOfMonth.getTime() - startOfMonth.getTime())) * 100;
-                                    return (
-                                      <div
-                                        className="absolute top-0 bottom-0 w-0.5 bg-orange-500 z-20"
-                                        style={{ left: `${todayPercent}%` }}
-                                      />
-                                    );
-                                  }
-                                  return null;
-                                })()}
-                                  
-                                <div
-                                  className="absolute top-1 left-1 right-1 h-6 rounded transition-all duration-300 hover:opacity-80 cursor-pointer z-10"
-                                  style={{
-                                    backgroundColor: item.eventColor,
-                                    left: `${Math.max(0, ((item.start.getTime() - new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getTime()) / (new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getTime() - new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getTime())) * 100)}%`,
-                                    width: `${Math.max(5, ((item.end.getTime() - item.start.getTime()) / (new Date(currentDate.getFullYear(), currentDate.getMonth() + 1, 0).getTime() - new Date(currentDate.getFullYear(), currentDate.getMonth(), 1).getTime())) * 100)}%`,
-                                  }}
-                                  onClick={() => {
-                                    const event = events.find(e => e.id === item.eventId);
-                                    if (event) {
-                                      openEventInfoModal(event);
-                                    }
-                                  }}
-                                  title={`${item.task} - ${formatGanttDate(item.start)} to ${formatGanttDate(item.end)}`}
-                                >
-                                  <div className="absolute inset-0 flex items-center justify-center">
-                                    <span className="text-xs font-medium text-white drop-shadow-sm px-2 truncate">
-                                      {abbreviateTitle(item.task)}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-                              <div className="text-xs text-gray-500 mt-1">
-                                {formatGanttDate(item.start)} - {formatGanttDate(item.end)}
-                              </div>
-                            </div>
-                              
-                            {/* Status - Only show if not completed */}
-                            {item.status !== 'completed' && (
-                              <div className="w-20 flex-shrink-0">
-                                <span className="px-2 py-1 rounded-full text-xs font-medium bg-yellow-100 text-yellow-800">
-                                    Pending
-                                </span>
-                              </div>
-                            )}
-                          </motion.div>
-                        ))}
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
+              <GanttView
+                currentDate={currentDate}
+                events={filteredEvents}
+                eventTimelines={memoizedEventTimelines}
+                expandedTimelines={expandedTimelines}
+                isLoading={isLoading}
+                onOpenEvent={openEventInfoModal}
+                onOpenTimelineItem={(eventId, item) => openTimelineItemModal(item, eventId)}
+              />
             )}
           </div>
         </div>
