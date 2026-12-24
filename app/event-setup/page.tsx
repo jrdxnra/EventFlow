@@ -6,11 +6,21 @@ import Link from 'next/link';
 import { useState, useEffect } from 'react';
 
 import { useAuth } from '@/contexts/AuthContext';
+import { useInvalidateEventFlowQueries } from '@/hooks/useFirestoreQueries';
 import { createEventByProfile } from '@/lib/firebase-multi-profile';
 import { getCoaches } from '@/lib/firebase-coaches';
 import { EventData, Coach } from '@/lib/types';
 import { validateFormData, EventFormData } from '@/lib/validation';
-import { EVENT_TYPES, MARKETING_CHANNELS, TICKETING_OPTIONS, DEFAULT_GEMS_DETAILS, TEAM_ROLES } from '@/lib/event-constants';
+import {
+  ANCHOR_EVENTS,
+  BASE_POPUP_EQUIPMENT,
+  CHALLENGE_KITS,
+  EVENT_TYPES,
+  MARKETING_CHANNELS,
+  TICKETING_OPTIONS,
+  DEFAULT_GEMS_DETAILS,
+  TEAM_ROLES,
+} from '@/lib/event-constants';
 
 
 // Quick-fill templates for different event types
@@ -18,15 +28,21 @@ const eventTemplates = [
   {
     id: 'popup-class',
     title: 'Pop up Event',
-    description: 'Quick outdoor or indoor session',
+    description: 'Work-friendly physical & mental challenge station',
     icon: Zap,
     color: 'bg-green-500',
     defaults: {
       eventType: 'popup-class',
       eventScope: 'team' as const,
-      marketingChannels: ['media', 'email'],
-      teamRoles: ['Event Lead'],
-      specialRequirements: 'Portable equipment, outdoor space',
+      marketingChannels: ['media', 'email', 'collaborations'],
+      teamRoles: [
+        'Event Lead',
+        'Check-In & Outreach',
+        'Physical Station Coach',
+        'Mental Station Coach',
+        'Leaderboard & Giveaways',
+      ],
+      specialRequirements: '2x 6ft tables, badge reader + laptop, whiteboard, GFit signage',
     },
   },
   {
@@ -107,6 +123,7 @@ export default function EventSetup() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const { user, isLoading, signIn, signOut } = useAuth();
+  const { invalidateEvents } = useInvalidateEventFlowQueries();
   const [showSuccess, setShowSuccess] = useState(false);
   const [createdEventId, setCreatedEventId] = useState<string | null>(null);
   const [coaches, setCoaches] = useState<Coach[]>([]);
@@ -135,6 +152,8 @@ export default function EventSetup() {
 
     otherNotes: '',
     eventType: '',
+    anchorEvent: '',
+    challengeKits: [],
   });
 
   // Auto-save functionality
@@ -368,6 +387,7 @@ export default function EventSetup() {
       
       // Clear draft after successful submission
       localStorage.removeItem('eventflow-draft');
+      await invalidateEvents();
       
       // Show success screen
       setShowSuccess(true);
@@ -383,7 +403,13 @@ export default function EventSetup() {
     return errors[field] || '';
   };
 
-
+  const handleChallengeKitToggle = (kitId: string) => {
+    const current = formData.challengeKits || [];
+    const updated = current.includes(kitId)
+      ? current.filter((id) => id !== kitId)
+      : [...current, kitId];
+    handleInputChange('challengeKits', updated);
+  };
 
   const renderStepContent = () => {
     switch (currentStep) {
@@ -424,21 +450,38 @@ export default function EventSetup() {
           </div>
 
           <div className="space-y-4">
-            <div>
-              <label className="form-label">Event Name *</label>
-              <input
-                type="text"
-                className={`form-input ${getFieldError('eventName') ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`}
-                placeholder="e.g., Summer Fitness Pop-up, Nutrition Workshop"
-                value={formData.eventName}
-                onChange={(e) => handleInputChange('eventName', e.target.value)}
-              />
-              {getFieldError('eventName') && (
-                <p className="form-error flex items-center">
-                  <AlertCircle className="h-4 w-4 mr-1" />
-                  {getFieldError('eventName')}
-                </p>
-              )}
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="md:col-span-2">
+                <label className="form-label">Event Name *</label>
+                <input
+                  type="text"
+                  className={`form-input ${getFieldError('eventName') ? 'border-red-500 focus:border-red-500 focus:ring-red-500' : ''}`}
+                  placeholder="e.g., Jan GROX Preview Pop-Up, Winter Solstice Showdown"
+                  value={formData.eventName}
+                  onChange={(e) => handleInputChange('eventName', e.target.value)}
+                />
+                {getFieldError('eventName') && (
+                  <p className="form-error flex items-center">
+                    <AlertCircle className="h-4 w-4 mr-1" />
+                    {getFieldError('eventName')}
+                  </p>
+                )}
+              </div>
+              <div>
+                <label className="form-label">Anchor Event Series</label>
+                <select
+                  className="form-input"
+                  value={formData.anchorEvent || ''}
+                  onChange={(e) => handleInputChange('anchorEvent', e.target.value)}
+                >
+                  <option value="">Standalone / None</option>
+                  {ANCHOR_EVENTS.map((anchor) => (
+                    <option key={anchor.value} value={anchor.value}>
+                      {anchor.label}
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -692,7 +735,72 @@ export default function EventSetup() {
           className="space-y-6"
         >
           <div className="space-y-4">
-            <h3 className="text-lg font-semibold text-gray-900 mb-4">Support & Logistics</h3>
+            <h3 className="text-lg font-semibold text-gray-900 mb-4">Support &amp; Logistics</h3>
+
+            {/* Reusable Pop-Up Challenge & Equipment Kits */}
+            <div className="bg-gray-50 border border-gray-200 rounded-lg p-4">
+              <label className="form-label">Pop-Up Challenge Kits (Optional)</label>
+              <p className="text-sm text-gray-600 mb-3">
+                Pick your Physical and Mental stations — equipment and station activities will auto-populate in Logistics.
+              </p>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {(['physical', 'mental'] as const).map((category) => (
+                  <div key={category}>
+                    <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                      {category === 'physical' ? 'Physical Station' : 'Mental / Reactive Station'}
+                    </p>
+                    <div className="space-y-2">
+                      {CHALLENGE_KITS.filter((k) => k.category === category).map((kit) => {
+                        const checked = (formData.challengeKits || []).includes(kit.id);
+                        return (
+                          <label
+                            key={kit.id}
+                            className={`flex items-start space-x-2 p-2.5 rounded-md border cursor-pointer transition-colors ${
+                              checked
+                                ? 'bg-primary-50 border-primary-400'
+                                : 'bg-white border-gray-200 hover:border-gray-300'
+                            }`}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              onChange={() => handleChallengeKitToggle(kit.id)}
+                              className="mt-0.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                            />
+                            <div className="text-sm">
+                              <div className="font-medium text-gray-900">
+                                {kit.name}{' '}
+                                <span className="text-xs text-gray-500 font-normal">
+                                  ({kit.duration})
+                                </span>
+                              </div>
+                              <div className="text-xs text-gray-500">{kit.summary}</div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {(formData.challengeKits || []).length > 0 && (
+                <div className="mt-3 pt-3 border-t border-gray-200">
+                  <p className="text-xs font-semibold text-gray-700 mb-1">
+                    Auto-generated Equipment List:
+                  </p>
+                  <p className="text-xs text-gray-600">
+                    {Array.from(
+                      new Set([
+                        ...BASE_POPUP_EQUIPMENT,
+                        ...CHALLENGE_KITS.filter((k) =>
+                          (formData.challengeKits || []).includes(k.id)
+                        ).flatMap((k) => k.equipment),
+                      ])
+                    ).join(' • ')}
+                  </p>
+                </div>
+              )}
+            </div>
               
             <div>
               <label className="form-label">Team Roles Needed *</label>

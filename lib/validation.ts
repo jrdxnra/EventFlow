@@ -22,6 +22,8 @@ export const eventFormSchema = z.object({
 
   otherNotes: z.string().optional(),
   eventType: z.string().optional(),
+  anchorEvent: z.string().optional(),
+  challengeKits: z.array(z.string()).optional(),
 });
 
 export type EventFormData = z.infer<typeof eventFormSchema>

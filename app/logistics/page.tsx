@@ -6,6 +6,8 @@ import {
   Calendar,
   Check,
   Clock,
+  Mail,
+  Package,
   Save,
   User,
   Users,
@@ -15,8 +17,10 @@ import { useEffect, useRef, useState } from 'react';
 
 import ModalButton from '@/components/ModalButton';
 import ActivitiesTab from '@/components/logistics/ActivitiesTab';
+import CoachBriefModal from '@/components/logistics/CoachBriefModal';
 import CompletionModal from '@/components/logistics/CompletionModal';
 import ContactsTab from '@/components/logistics/ContactsTab';
+import EquipmentTab from '@/components/logistics/EquipmentTab';
 import ScheduleTab from '@/components/logistics/ScheduleTab';
 import TeamTab from '@/components/logistics/TeamTab';
 import { useAuth } from '@/contexts/AuthContext';
@@ -26,13 +30,17 @@ import {
   useEventQuery,
   useInvalidateEventFlowQueries,
 } from '@/hooks/useFirestoreQueries';
+import { ANCHOR_EVENTS } from '@/lib/event-constants';
 import { saveEventLogistics } from '@/lib/firebase-coaches';
 import {
   createDefaultActivities,
+  createDefaultEquipmentChecklist,
   createDefaultSchedule,
   createDefaultTeam,
   DayOfSchedule,
+  EquipmentItem,
   EventActivity,
+  generateCoachBriefEmail,
   KeyContact,
   loadSampleEvent,
   LogisticsContact,
@@ -40,7 +48,7 @@ import {
   printEventSchedule,
 } from '@/lib/logistics-utils';
 
-type LogisticsTab = 'team' | 'activities' | 'schedule' | 'contacts';
+type LogisticsTab = 'team' | 'activities' | 'schedule' | 'equipment' | 'contacts';
 
 export default function EventLogistics() {
   const { user, isLoading: authLoading } = useAuth();
@@ -50,6 +58,7 @@ export default function EventLogistics() {
   const [teamMembers, setTeamMembers] = useState<LogisticsTeamMember[]>([]);
   const [activities, setActivities] = useState<EventActivity[]>([]);
   const [dayOfSchedule, setDayOfSchedule] = useState<DayOfSchedule[]>([]);
+  const [equipmentChecklist, setEquipmentChecklist] = useState<EquipmentItem[]>([]);
   const [contacts, setContacts] = useState<LogisticsContact[]>([]);
   const [venueContact, setVenueContact] = useState<KeyContact>({
     name: 'Venue Contact',
@@ -66,6 +75,7 @@ export default function EventLogistics() {
 
   const [saveStatus, setSaveStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [showCompletionModal, setShowCompletionModal] = useState(false);
+  const [showCoachBriefModal, setShowCoachBriefModal] = useState(false);
 
   const hydratedForEventRef = useRef<string | null>(null);
 
@@ -94,10 +104,16 @@ export default function EventLogistics() {
       setActivities(fetchedLogistics.activities || []);
       setDayOfSchedule(fetchedLogistics.dayOfSchedule || []);
       setContacts((fetchedLogistics.contacts as LogisticsContact[]) || []);
+      setEquipmentChecklist(
+        fetchedLogistics.equipmentChecklist && fetchedLogistics.equipmentChecklist.length > 0
+          ? fetchedLogistics.equipmentChecklist
+          : createDefaultEquipmentChecklist(event)
+      );
     } else {
       setTeamMembers(createDefaultTeam(event));
       setActivities(createDefaultActivities(event));
       setDayOfSchedule(createDefaultSchedule(event));
+      setEquipmentChecklist(createDefaultEquipmentChecklist(event));
       setContacts([]);
     }
   }, [event, fetchedLogistics, isLoading]);
@@ -106,6 +122,7 @@ export default function EventLogistics() {
     teamMembers?: LogisticsTeamMember[];
     activities?: EventActivity[];
     dayOfSchedule?: DayOfSchedule[];
+    equipmentChecklist?: EquipmentItem[];
     contacts?: LogisticsContact[];
   }) => {
     if (!eventId) return;
@@ -116,6 +133,7 @@ export default function EventLogistics() {
         teamMembers: overrides?.teamMembers ?? teamMembers,
         activities: overrides?.activities ?? activities,
         dayOfSchedule: overrides?.dayOfSchedule ?? dayOfSchedule,
+        equipmentChecklist: overrides?.equipmentChecklist ?? equipmentChecklist,
         contacts: overrides?.contacts ?? contacts,
       });
       await invalidateLogistics(eventId);
@@ -168,22 +186,25 @@ export default function EventLogistics() {
     );
   }
 
+  const anchorBadge = ANCHOR_EVENTS.find((a) => a.value === event.anchorEvent);
+  const packedEquipmentCount = equipmentChecklist.filter((i) => i.packed).length;
+
   const progressTabs = [
     {
       id: 'team' as const,
-      label: 'Team Roles',
+      label: 'Team & Stations',
       icon: Users,
       number: 1,
       complete: teamMembers.some((m) => m.role === 'Event Lead' && m.name !== 'Unassigned'),
-      description: 'Assign team members to roles',
+      description: 'Assign & confirm coaches',
     },
     {
       id: 'activities' as const,
-      label: 'Event Activities',
+      label: 'Stations & Flow',
       icon: Calendar,
       number: 2,
       complete: activities.length > 0,
-      description: 'Define event activities and leaders',
+      description: 'Challenge stations & leaders',
     },
     {
       id: 'schedule' as const,
@@ -191,19 +212,42 @@ export default function EventLogistics() {
       icon: Clock,
       number: 3,
       complete: dayOfSchedule.length > 0,
-      description: 'Create day-of timeline',
+      description: 'Setup, run, teardown',
+    },
+    {
+      id: 'equipment' as const,
+      label: 'Equipment Kit',
+      icon: Package,
+      number: 4,
+      complete:
+        equipmentChecklist.length > 0 && packedEquipmentCount === equipmentChecklist.length,
+      description: `${packedEquipmentCount}/${equipmentChecklist.length} packed`,
     },
     {
       id: 'contacts' as const,
       label: 'Contact List',
       icon: User,
-      number: 4,
+      number: 5,
       complete: contacts.length > 0,
-      description: 'Add key contacts',
+      description: 'Venue & key contacts',
     },
   ];
 
   const sortedSchedule = [...dayOfSchedule].sort((a, b) => a.time.localeCompare(b.time));
+  const coachBrief = generateCoachBriefEmail(
+    event,
+    teamMembers,
+    activities,
+    dayOfSchedule,
+    equipmentChecklist
+  );
+  const recipientEmails = Array.from(
+    new Set(
+      teamMembers
+        .map((m) => m.email?.trim())
+        .filter((email): email is string => Boolean(email))
+    )
+  );
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -216,7 +260,17 @@ export default function EventLogistics() {
               <span>Back to Calendar</span>
             </Link>
             <div className="text-center">
-              <h1 className="text-xl font-semibold text-gray-900">Day-of Logistics</h1>
+              <div className="flex items-center justify-center space-x-2">
+                <h1 className="text-xl font-semibold text-gray-900">Day-of Logistics</h1>
+                {anchorBadge && (
+                  <span
+                    className="px-2 py-0.5 text-xs font-semibold rounded-full text-white"
+                    style={{ backgroundColor: anchorBadge.color }}
+                  >
+                    {anchorBadge.shortLabel}
+                  </span>
+                )}
+              </div>
               <p className="text-sm text-gray-500">{event.name}</p>
             </div>
             {saveStatus === 'saving' ? (
@@ -255,25 +309,35 @@ export default function EventLogistics() {
         {/* Completion Progress */}
         <div className="bg-white rounded-lg shadow-sm border mb-8">
           <div className="p-6">
-            <div className="flex items-center justify-between mb-6">
+            <div className="flex flex-wrap items-center justify-between gap-3 mb-6">
               <div>
                 <h3 className="text-xl font-semibold text-gray-900">Logistics Planning Progress</h3>
                 <p className="text-sm text-gray-600 mt-1">
                   Complete all sections below to finish your logistics planning
                 </p>
               </div>
-              {isLogisticsComplete() && (
-                <ModalButton
-                  variant="logistics"
-                  onClick={() => setShowCompletionModal(true)}
-                  icon={<Check className="h-4 w-4" />}
+              <div className="flex items-center space-x-3">
+                <button
+                  type="button"
+                  onClick={() => setShowCoachBriefModal(true)}
+                  className="inline-flex items-center space-x-2 px-4 py-2 bg-indigo-600 text-white rounded-lg hover:bg-indigo-700 text-sm font-medium transition-colors"
                 >
-                  Review &amp; Complete
-                </ModalButton>
-              )}
+                  <Mail className="h-4 w-4" />
+                  <span>Coach Brief Email</span>
+                </button>
+                {isLogisticsComplete() && (
+                  <ModalButton
+                    variant="logistics"
+                    onClick={() => setShowCompletionModal(true)}
+                    icon={<Check className="h-4 w-4" />}
+                  >
+                    Review &amp; Complete
+                  </ModalButton>
+                )}
+              </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
               {progressTabs.map((tab) => {
                 const Icon = tab.icon;
                 return (
@@ -287,38 +351,38 @@ export default function EventLogistics() {
                   >
                     <div className="flex items-center space-x-3 mb-2">
                       <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center ${
+                        className={`w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0 ${
                           tab.complete ? 'bg-green-500 text-white' : 'bg-gray-300 text-gray-600'
                         }`}
                       >
                         {tab.complete ? <Check className="h-4 w-4" /> : <Icon className="h-4 w-4" />}
                       </div>
-                      <div>
+                      <div className="min-w-0">
                         <h4
-                          className={`font-medium ${
+                          className={`font-medium text-sm truncate ${
                             tab.complete ? 'text-green-900' : 'text-gray-900'
                           }`}
                         >
                           {tab.label}
                         </h4>
                         <p
-                          className={`text-xs ${
+                          className={`text-xs truncate ${
                             tab.complete ? 'text-green-700' : 'text-gray-600'
                           }`}
                         >
-                          {tab.complete ? 'Complete' : tab.description}
+                          {tab.complete ? 'Ready' : tab.description}
                         </p>
                       </div>
                     </div>
                     <button
                       onClick={() => setActiveTab(tab.id)}
-                      className={`w-full text-sm font-medium py-2 px-3 rounded transition-colors ${
+                      className={`w-full text-sm font-medium py-1.5 px-3 rounded transition-colors ${
                         tab.complete
                           ? 'bg-green-100 text-green-800 hover:bg-green-200'
                           : 'bg-white text-gray-700 hover:bg-gray-100 border border-gray-300'
                       }`}
                     >
-                      {tab.complete ? 'Review' : 'Complete'}
+                      {tab.complete ? 'Review' : 'Open'}
                     </button>
                   </div>
                 );
@@ -330,12 +394,12 @@ export default function EventLogistics() {
         {/* Day-of Schedule Preview */}
         <div className="bg-white rounded-lg shadow-sm border mb-8">
           <div className="p-6 border-b">
-            <div className="flex justify-between items-center">
+            <div className="flex flex-wrap justify-between items-center gap-3">
               <div>
                 <h2 className="text-xl font-semibold text-gray-900">Day-of Schedule Preview</h2>
                 <p className="text-gray-600 mt-1">
-                  Your event day timeline. Use the setup tabs below to configure team roles,
-                  activities, and schedule items.
+                  Your event day timeline. Use the setup tabs below to configure stations, coaches,
+                  equipment, and schedule items.
                 </p>
               </div>
               <ModalButton
@@ -493,6 +557,23 @@ export default function EventLogistics() {
               />
             )}
 
+            {activeTab === 'equipment' && (
+              <EquipmentTab
+                equipment={equipmentChecklist}
+                onTogglePacked={(id) =>
+                  setEquipmentChecklist((prev) =>
+                    prev.map((item) =>
+                      item.id === id ? { ...item, packed: !item.packed } : item
+                    )
+                  )
+                }
+                onAddItem={(item) => setEquipmentChecklist((prev) => [...prev, item])}
+                onRemoveItem={(id) =>
+                  setEquipmentChecklist((prev) => prev.filter((item) => item.id !== id))
+                }
+              />
+            )}
+
             {activeTab === 'contacts' && (
               <ContactsTab
                 event={event}
@@ -520,6 +601,14 @@ export default function EventLogistics() {
         contactsCount={contacts.length}
         onPrint={handlePrint}
         onClose={() => setShowCompletionModal(false)}
+      />
+
+      <CoachBriefModal
+        isOpen={showCoachBriefModal}
+        subject={coachBrief.subject}
+        body={coachBrief.body}
+        recipientEmails={recipientEmails}
+        onClose={() => setShowCoachBriefModal(false)}
       />
     </div>
   );

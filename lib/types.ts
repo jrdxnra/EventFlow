@@ -34,6 +34,8 @@ export interface EventData {
 
   otherNotes: string
   eventType: string
+  anchorEvent?: string
+  challengeKits?: string[]
   status: 'draft' | 'active' | 'completed'
   color?: string // Calendar color for event distinction
   timelineItems?: TimelineItem[]

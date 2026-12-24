@@ -60,10 +60,26 @@ export default function TeamTab({
     setEditingMember(null);
   };
 
+  const cycleStatus = (member: LogisticsTeamMember) => {
+    const order: Array<'pending' | 'confirmed' | 'declined'> = ['pending', 'confirmed', 'declined'];
+    const currentIdx = order.indexOf(member.status || 'pending');
+    const nextStatus = order[(currentIdx + 1) % order.length] || 'pending';
+    onUpdateMember({ ...member, status: nextStatus });
+  };
+
+  const assignedMembers = teamMembers.filter((m) => m.name !== 'Unassigned');
+  const confirmedCount = assignedMembers.filter((m) => m.status === 'confirmed').length;
+
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
-        <h2 className="text-lg font-semibold text-gray-900">Team Roles &amp; Responsibilities</h2>
+      <div className="flex flex-wrap justify-between items-center gap-3 mb-6">
+        <div>
+          <h2 className="text-lg font-semibold text-gray-900">Team Roles &amp; Responsibilities</h2>
+          <p className="text-sm text-gray-600">
+            {assignedMembers.length}/{teamMembers.length} slots assigned •{' '}
+            <span className="text-green-700 font-medium">{confirmedCount} confirmed</span>
+          </p>
+        </div>
         <button
           onClick={() => setShowAddModal(true)}
           className="flex items-center space-x-2 px-4 py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700"
@@ -327,10 +343,29 @@ export default function TeamTab({
                     >
                       {member.role}
                     </span>
-                    {isUnassigned && (
+                    {isUnassigned ? (
                       <span className="px-2 py-1 bg-red-100 text-red-800 text-xs rounded-full">
                         Needs Assignment
                       </span>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => cycleStatus(member)}
+                        title="Click to toggle confirmation status (Pending → Confirmed → Declined)"
+                        className={`px-2.5 py-0.5 text-xs font-medium rounded-full border transition-colors ${
+                          member.status === 'confirmed'
+                            ? 'bg-green-100 text-green-800 border-green-300 hover:bg-green-200'
+                            : member.status === 'declined'
+                              ? 'bg-red-100 text-red-800 border-red-300 hover:bg-red-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-300 hover:bg-amber-100'
+                        }`}
+                      >
+                        {member.status === 'confirmed'
+                          ? '✓ Confirmed'
+                          : member.status === 'declined'
+                            ? '✗ Needs Coverage'
+                            : '⏳ Pending'}
+                      </button>
                     )}
                   </div>
                   <div className="flex items-center space-x-4 text-sm text-gray-600 mb-2">

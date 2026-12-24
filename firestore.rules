@@ -34,9 +34,11 @@ rules_version = '2';
 //   - eventPurpose, ticketingNeeds, gemsDetails, specialRequirements: string (optional, 0..2000)
 //   - otherNotes: string (optional, 0..5000)
 //   - eventType: string (optional, 0..100)
+//   - anchorEvent: string (optional, 0..100)
 //   - status: string (optional, enum: draft|active|completed)
 //   - color: string (optional, 0..50)
 //   - teamRoles, marketingChannels: list (optional, max 50)
+//   - challengeKits: list (optional, max 20)
 //   - timelineItems: list (optional, max 100)
 //   - teamId, id: string (optional, 0..128)
 //   - createdAt: timestamp (optional, immutable)
@@ -92,7 +94,7 @@ rules_version = '2';
 // Document ID: auto-generated {logisticsId}
 // Fields:
 //   - eventId: string (required, 1..128, immutable)
-//   - teamMembers, activities, dayOfSchedule, contacts: list (optional, max 100)
+//   - teamMembers, activities, dayOfSchedule, contacts, equipmentChecklist: list (optional, max 100)
 //   - createdAt: timestamp (optional, immutable)
 //   - updatedAt: timestamp (optional)
 //   - id: string (optional, 0..128)
@@ -254,8 +256,9 @@ service cloud.firestore {
           'eventScope', 'pointOfContact', 'eventPurpose',
           'teamRoles', 'marketingChannels', 'ticketingNeeds',
           'gemsDetails', 'specialRequirements', 'otherNotes',
-          'eventType', 'status', 'color', 'timelineItems',
-          'profileType', 'teamId', 'createdBy', 'createdAt', 'updatedAt'
+          'eventType', 'anchorEvent', 'challengeKits', 'status', 'color',
+          'timelineItems', 'profileType', 'teamId', 'createdBy',
+          'createdAt', 'updatedAt'
         ]) &&
         hasRequiredFields(['name', 'date', 'location', 'createdBy']) &&
         validStringLength(data, 'name', 1, 200) &&
@@ -277,6 +280,8 @@ service cloud.firestore {
         isValidOptionalString(data, 'specialRequirements', 0, 2000) &&
         isValidOptionalString(data, 'otherNotes', 0, 5000) &&
         isValidOptionalString(data, 'eventType', 0, 100) &&
+        isValidOptionalString(data, 'anchorEvent', 0, 100) &&
+        isValidOptionalList(data, 'challengeKits', 20) &&
         isValidOptionalString(data, 'color', 0, 50) &&
         isValidOptionalList(data, 'timelineItems', 100) &&
         isValidOptionalString(data, 'teamId', 0, 128) &&
@@ -349,7 +354,8 @@ service cloud.firestore {
     function isValidEventLogistics(data) {
       return hasOnlyAllowedFields([
           'id', 'eventId', 'teamMembers', 'activities',
-          'dayOfSchedule', 'contacts', 'createdAt', 'updatedAt'
+          'dayOfSchedule', 'contacts', 'equipmentChecklist',
+          'createdAt', 'updatedAt'
         ]) &&
         hasRequiredFields(['eventId']) &&
         validStringLength(data, 'eventId', 1, 128) &&
@@ -357,6 +363,7 @@ service cloud.firestore {
         isValidOptionalList(data, 'activities', 100) &&
         isValidOptionalList(data, 'dayOfSchedule', 100) &&
         isValidOptionalList(data, 'contacts', 100) &&
+        isValidOptionalList(data, 'equipmentChecklist', 100) &&
         isValidOptionalTimestamp(data, 'createdAt') &&
         isValidOptionalTimestamp(data, 'updatedAt') &&
         isValidOptionalString(data, 'id', 0, 128);

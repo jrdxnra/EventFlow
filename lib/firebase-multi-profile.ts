@@ -71,6 +71,10 @@ export const createTeamEvent = async (
       specialRequirements: formData.specialRequirements || '',
       otherNotes: formData.otherNotes || '',
       eventType: formData.eventType || '',
+      ...(formData.anchorEvent ? { anchorEvent: formData.anchorEvent } : {}),
+      ...(formData.challengeKits && formData.challengeKits.length > 0
+        ? { challengeKits: formData.challengeKits }
+        : {}),
       status: 'draft',
       profileType: 'team',
       teamId: 'main-team', // All team events belong to the main team
@@ -146,6 +150,10 @@ export const createIndividualEvent = async (
       specialRequirements: formData.specialRequirements || '',
       otherNotes: formData.otherNotes || '',
       eventType: formData.eventType || '',
+      ...(formData.anchorEvent ? { anchorEvent: formData.anchorEvent } : {}),
+      ...(formData.challengeKits && formData.challengeKits.length > 0
+        ? { challengeKits: formData.challengeKits }
+        : {}),
       status: 'draft',
       profileType: 'individual',
       createdBy: userId,

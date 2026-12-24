@@ -1,9 +1,13 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import { Copy } from 'lucide-react';
+import { useRouter } from 'next/navigation';
 
 import ModalHeader from '@/components/ModalHeader';
 import {
+  ANCHOR_EVENTS,
+  CHALLENGE_KITS,
   DEFAULT_GEMS_DETAILS,
   EVENT_COLORS,
   EVENT_SCOPES,
@@ -35,10 +39,44 @@ export default function EventInfoModal({
   onDelete,
   onClose,
 }: EventInfoModalProps) {
+  const router = useRouter();
   if (!isOpen || !event) return null;
 
   const eventLead = getEventContactPerson(teamMembers);
   const otherCoaches = coaches.filter((coach) => !eventLead || coach.name !== eventLead.name);
+  const selectedKits = event.challengeKits || [];
+
+  const handleCloneEvent = () => {
+    const clonedDraft = {
+      eventName: `${event.name} (Copy)`,
+      eventDate: '',
+      eventTime: event.time || '12:30',
+      eventEndTime: event.eventEndTime || '14:30',
+      eventLocation: event.location || '',
+      eventScope: event.eventScope || 'team',
+      pointOfContact: event.pointOfContact || { name: '', email: '', phone: '' },
+      eventPurpose: event.eventPurpose || '',
+      teamRoles: event.teamRoles || [],
+      marketingChannels: event.marketingChannels || [],
+      ticketingNeeds: event.ticketingNeeds || '',
+      gemsDetails: event.gemsDetails || '',
+      specialRequirements: event.specialRequirements || '',
+      otherNotes: event.otherNotes || '',
+      eventType: event.eventType || 'popup-class',
+      anchorEvent: event.anchorEvent || '',
+      challengeKits: event.challengeKits || [],
+    };
+    localStorage.setItem('eventflow-draft', JSON.stringify(clonedDraft));
+    onClose();
+    router.push('/event-setup');
+  };
+
+  const toggleChallengeKit = (kitId: string) => {
+    const nextKits = selectedKits.includes(kitId)
+      ? selectedKits.filter((id) => id !== kitId)
+      : [...selectedKits, kitId];
+    onChange({ ...event, challengeKits: nextKits });
+  };
 
   return (
     <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-8">
@@ -57,7 +95,19 @@ export default function EventInfoModal({
           onClose={onClose}
         />
 
-        <div className="p-8 space-y-8">
+        <div className="px-8 pt-4 flex justify-end">
+          <button
+            type="button"
+            onClick={handleCloneEvent}
+            className="inline-flex items-center space-x-2 px-3 py-1.5 text-sm font-medium text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 rounded-lg transition-colors"
+            title="Duplicate this event into the setup wizard for your next pop-up"
+          >
+            <Copy className="h-4 w-4" />
+            <span>Clone as New Event</span>
+          </button>
+        </div>
+
+        <div className="p-8 pt-4 space-y-8">
           {/* Event Title and Color */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div className="md:col-span-2">
@@ -189,8 +239,8 @@ export default function EventInfoModal({
             </div>
           </div>
 
-          {/* Event Type & Scope */}
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          {/* Event Type, Anchor Series & Scope */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-1">Event Type</label>
               <select
@@ -202,6 +252,23 @@ export default function EventInfoModal({
                 {EVENT_TYPES.map((type) => (
                   <option key={type.value} value={type.value}>
                     {type.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-sm font-medium text-gray-700 mb-1">
+                Anchor Event Series
+              </label>
+              <select
+                value={event.anchorEvent || ''}
+                onChange={(e) => onChange({ ...event, anchorEvent: e.target.value })}
+                className="form-input w-full"
+              >
+                <option value="">None / Standalone</option>
+                {ANCHOR_EVENTS.map((anchor) => (
+                  <option key={anchor.value} value={anchor.value}>
+                    {anchor.label}
                   </option>
                 ))}
               </select>
@@ -221,6 +288,46 @@ export default function EventInfoModal({
                   </option>
                 ))}
               </select>
+            </div>
+          </div>
+
+          {/* Challenge & Equipment Kits */}
+          <div className="bg-gray-50 rounded-lg p-4 border border-gray-200">
+            <label className="block text-sm font-medium text-gray-800 mb-2">
+              Pop-Up Challenge Kits
+            </label>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {(['physical', 'mental'] as const).map((category) => (
+                <div key={category}>
+                  <p className="text-xs font-semibold uppercase tracking-wide text-gray-500 mb-2">
+                    {category === 'physical' ? 'Physical Stations' : 'Mental / Reactive Stations'}
+                  </p>
+                  <div className="space-y-2">
+                    {CHALLENGE_KITS.filter((k) => k.category === category).map((kit) => (
+                      <label
+                        key={kit.id}
+                        className="flex items-start space-x-2 p-2 bg-white rounded border border-gray-200 cursor-pointer hover:border-primary-300"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={selectedKits.includes(kit.id)}
+                          onChange={() => toggleChallengeKit(kit.id)}
+                          className="mt-0.5 rounded border-gray-300 text-primary-600 focus:ring-primary-500"
+                        />
+                        <div className="text-sm">
+                          <div className="font-medium text-gray-900">
+                            {kit.name}{' '}
+                            <span className="text-xs text-gray-500 font-normal">
+                              ({kit.duration})
+                            </span>
+                          </div>
+                          <div className="text-xs text-gray-500">{kit.scoringMetric}</div>
+                        </div>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
             </div>
           </div>
 

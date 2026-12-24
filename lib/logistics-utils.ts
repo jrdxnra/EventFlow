@@ -1,4 +1,7 @@
+import { ANCHOR_EVENTS, BASE_POPUP_EQUIPMENT, CHALLENGE_KITS } from './event-constants';
 import { EventData } from './types';
+
+export type CoachConfirmationStatus = 'pending' | 'confirmed' | 'declined';
 
 export interface LogisticsTeamMember {
   id: string;
@@ -9,6 +12,7 @@ export interface LogisticsTeamMember {
   arrivalTime: number | 'custom';
   customArrivalTime?: string;
   responsibilities: string[];
+  status?: CoachConfirmationStatus;
 }
 
 export interface EventActivity {
@@ -48,16 +52,28 @@ export interface KeyContact {
   notes: string;
 }
 
+export interface EquipmentItem {
+  id: string;
+  name: string;
+  category: 'hardware' | 'equipment' | 'branding' | 'prizes';
+  packed: boolean;
+}
+
 export function getDefaultArrivalTime(role: string): number | 'custom' {
   switch (role) {
     case 'Event Lead':
     case 'Setup Coordinator':
     case 'Equipment Manager':
       return -120;
+    case 'Check-In & Outreach':
     case 'Registration Lead':
     case 'Tech Support':
     case 'Guest Relations':
       return -60;
+    case 'Physical Station Coach':
+    case 'Mental Station Coach':
+    case 'Leaderboard & Giveaways':
+    case 'Proactive / Floater':
     case 'Activities Coordinator':
     case 'Safety Monitor':
     case 'Photography/Media':
@@ -66,6 +82,43 @@ export function getDefaultArrivalTime(role: string): number | 'custom' {
       return 0;
     default:
       return -60;
+  }
+}
+
+export function getDefaultResponsibilitiesForRole(role: string): string[] {
+  switch (role) {
+    case 'Event Lead':
+      return ['Overall event coordination', 'Coach rotation & energy', 'Emergency contact'];
+    case 'Check-In & Outreach':
+      return [
+        'Man badge reader table and ensure Googlers badge in',
+        'Actively invite passersby to try a 60-second challenge',
+        'Answer questions about coaching programs and classes',
+      ];
+    case 'Physical Station Coach':
+      return [
+        'Guide participants safely through setup & movement cues',
+        'Run countdown timer and keep energy high',
+        'Call out final scores to the Leaderboard Coach',
+      ];
+    case 'Mental Station Coach':
+      return [
+        'Explain and run the mental/reactive challenge station',
+        'Track time/accuracy scores and keep lines moving',
+      ];
+    case 'Leaderboard & Giveaways':
+      return [
+        'Log physical and mental scores on the main whiteboard',
+        'Hand out rank stickers and giveaway prizes',
+      ];
+    case 'Proactive / Floater':
+      return ['Actively engage passersby', 'Cover station rotations and breaks'];
+    case 'Setup Coordinator':
+      return ['Set up venue and equipment', 'Coordinate GEMS tables/chairs'];
+    case 'Cleanup Coordinator':
+      return ['Coordinate equipment pack-up', 'Collect final leaderboard photos'];
+    default:
+      return [`Support ${role} duties`];
   }
 }
 
@@ -119,25 +172,33 @@ export function getArrivalTimeDropdownValue(arrivalTime: number | 'custom' | str
 export function loadSampleEvent(): EventData {
   return {
     id: 'popup-fitness-class',
-    name: 'Summer Fitness Pop-up',
+    name: 'GROX Preview Pop-Up',
     date: new Date().toISOString().split('T')[0] || '',
-    time: '09:00',
-    eventEndTime: '10:30',
-    location: 'Central Park - Fitness Area',
+    time: '12:30',
+    eventEndTime: '14:30',
+    location: 'TM3 / Pickleball Court',
     eventScope: 'team',
     pointOfContact: {
-      name: 'Sarah Johnson',
-      email: 'sarah@fitnessstudio.com',
+      name: 'Event Lead',
+      email: 'lead@example.com',
       phone: '(555) 123-4567',
     },
-    eventPurpose: 'Outdoor fitness class to promote healthy lifestyle',
-    teamRoles: ['Event Lead'],
-    marketingChannels: ['Social Media', 'Email'],
-    ticketingNeeds: 'Free event, registration required',
-    gemsDetails: 'N/A',
-    specialRequirements: 'Portable equipment, outdoor space, weather backup plan',
-    otherNotes: 'Bring water, comfortable workout clothes, and positive energy!',
+    eventPurpose: 'Drive engagement and awareness for upcoming GROX event with quick physical & mental challenges.',
+    teamRoles: [
+      'Event Lead',
+      'Check-In & Outreach',
+      'Physical Station Coach',
+      'Mental Station Coach',
+      'Leaderboard & Giveaways',
+    ],
+    marketingChannels: ['media', 'email', 'collaborations'],
+    ticketingNeeds: 'yes',
+    gemsDetails: '2x 6ft tables',
+    specialRequirements: 'Badge reader + laptop, whiteboard, GFit signage',
+    otherNotes: 'Low barrier work-attire friendly challenges.',
     eventType: 'popup-class',
+    anchorEvent: 'grox',
+    challengeKits: ['rower-15s-sprint', 'quick-tap-reaction-board'],
     status: 'active',
     createdBy: 'sample-user',
     createdAt: new Date(),
@@ -146,54 +207,67 @@ export function loadSampleEvent(): EventData {
 }
 
 export function createDefaultTeam(eventData: EventData): LogisticsTeamMember[] {
-  return [
-    {
-      id: '1',
-      name: eventData.pointOfContact.name,
-      email: eventData.pointOfContact.email,
-      phone: eventData.pointOfContact.phone,
-      role: 'Event Lead',
-      arrivalTime: -120,
-      responsibilities: ['Overall event coordination', 'Emergency contact'],
-    },
-    {
-      id: '2',
-      name: 'Unassigned',
-      email: '',
-      phone: '',
-      role: 'Setup Coordinator',
-      arrivalTime: -120,
-      responsibilities: ['Set up venue and equipment', 'Manage setup team', 'Coordinate with venue'],
-    },
-    {
-      id: '3',
-      name: 'Unassigned',
-      email: '',
-      phone: '',
-      role: 'Activity Lead',
-      arrivalTime: -60,
-      responsibilities: ['Lead event activities', 'Manage participant engagement', 'Coordinate with coaches'],
-    },
-    {
-      id: '4',
-      name: 'Unassigned',
-      email: '',
-      phone: '',
-      role: 'Clean Up Coordinator',
-      arrivalTime: 0,
-      responsibilities: ['Coordinate cleanup', 'Manage breakdown', 'Ensure venue is left clean'],
-    },
-  ];
+  const roles =
+    eventData.teamRoles && eventData.teamRoles.length > 0
+      ? eventData.teamRoles
+      : ['Event Lead', 'Setup Coordinator', 'Activities Coordinator', 'Cleanup Coordinator'];
+
+  return roles.map((role, index) => {
+    const isLead = role === 'Event Lead' || index === 0;
+    return {
+      id: `${index + 1}`,
+      name: isLead && eventData.pointOfContact?.name ? eventData.pointOfContact.name : 'Unassigned',
+      email: isLead ? eventData.pointOfContact?.email || '' : '',
+      phone: isLead ? eventData.pointOfContact?.phone || '' : '',
+      role,
+      arrivalTime: getDefaultArrivalTime(role),
+      responsibilities: getDefaultResponsibilitiesForRole(role),
+      status: isLead && eventData.pointOfContact?.name ? 'confirmed' : 'pending',
+    };
+  });
 }
 
 export function createDefaultActivities(eventData: EventData): EventActivity[] {
+  const kitActivities: EventActivity[] = (eventData.challengeKits || [])
+    .map((kitId, idx) => {
+      const kit = CHALLENGE_KITS.find((k) => k.id === kitId);
+      if (!kit) return null;
+      return {
+        id: `kit-${idx + 1}`,
+        name: `${kit.category === 'physical' ? 'Physical Station' : 'Mental Station'}: ${kit.name}`,
+        description: `${kit.summary} (${kit.duration} • Score: ${kit.scoringMetric})`,
+        startTime: eventData.time || 'Event start',
+        endTime: eventData.eventEndTime || 'Event end',
+        leader: kit.category === 'physical' ? 'Physical Station Coach' : 'Mental Station Coach',
+        location: eventData.location,
+        materials: kit.equipment,
+      };
+    })
+    .filter((item): item is EventActivity => item !== null);
+
+  if (kitActivities.length > 0) {
+    return [
+      {
+        id: 'checkin-1',
+        name: 'Check-In & Proactive Outreach',
+        description: 'Badge in participants, intro the challenge options, and share upcoming GFit offerings.',
+        startTime: eventData.time || 'Event start',
+        endTime: eventData.eventEndTime || 'Event end',
+        leader: 'Check-In & Outreach',
+        location: eventData.location,
+        materials: ['1 Laptop + Badge Reader', 'QR Code & Go-Link Cards', 'GFit / H+P Table Cloth'],
+      },
+      ...kitActivities,
+    ];
+  }
+
   return [
     {
       id: '1',
       name: 'Event Setup',
       description: 'Set up venue, equipment, and registration area',
-      startTime: '2 hours before event',
-      endTime: '30 minutes before event',
+      startTime: '30 minutes before event',
+      endTime: 'At event start',
       leader: eventData.pointOfContact.name,
       location: eventData.location,
       materials: ['Tables', 'Chairs', 'Signage', 'Equipment'],
@@ -202,58 +276,163 @@ export function createDefaultActivities(eventData: EventData): EventActivity[] {
       id: '2',
       name: 'Registration & Check-in',
       description: 'Welcome participants and manage registration',
-      startTime: '30 minutes before event',
-      endTime: '15 minutes after start',
+      startTime: 'At event start',
+      endTime: 'Event end',
       leader: 'TBD',
       location: 'Registration table',
-      materials: ['Sign-in sheets', 'Name tags', 'Information packets'],
+      materials: ['Badge reader + laptop', 'Signage', 'Giveaways'],
     },
   ];
+}
+
+export function createDefaultEquipmentChecklist(eventData: EventData): EquipmentItem[] {
+  const seen = new Set<string>();
+  const items: EquipmentItem[] = [];
+
+  const categorize = (name: string): EquipmentItem['category'] => {
+    const lower = name.toLowerCase();
+    if (lower.includes('laptop') || lower.includes('badge') || lower.includes('timer')) {
+      return 'hardware';
+    }
+    if (
+      lower.includes('cloth') ||
+      lower.includes('sign') ||
+      lower.includes('qr') ||
+      lower.includes('whiteboard')
+    ) {
+      return 'branding';
+    }
+    if (lower.includes('prize') || lower.includes('sticker') || lower.includes('sample')) {
+      return 'prizes';
+    }
+    return 'equipment';
+  };
+
+  const addItem = (name: string) => {
+    const normalized = name.trim();
+    if (!normalized || seen.has(normalized.toLowerCase())) return;
+    seen.add(normalized.toLowerCase());
+    items.push({
+      id: `eq-${items.length + 1}`,
+      name: normalized,
+      category: categorize(normalized),
+      packed: false,
+    });
+  };
+
+  if (eventData.eventType === 'popup-class' || (eventData.challengeKits || []).length > 0) {
+    BASE_POPUP_EQUIPMENT.forEach(addItem);
+  }
+
+  for (const kitId of eventData.challengeKits || []) {
+    const kit = CHALLENGE_KITS.find((k) => k.id === kitId);
+    kit?.equipment.forEach(addItem);
+  }
+
+  return items;
 }
 
 export function createDefaultSchedule(eventData: EventData): DayOfSchedule[] {
   const eventTime = new Date(`${eventData.date}T${eventData.time}`);
   const isValidDate = !Number.isNaN(eventTime.getTime());
 
-  const minusMinutes = (mins: number, fallback: string) =>
+  const shiftMinutes = (mins: number, fallback: string) =>
     isValidDate
-      ? new Date(eventTime.getTime() - mins * 60 * 1000).toTimeString().slice(0, 5)
+      ? new Date(eventTime.getTime() + mins * 60 * 1000).toTimeString().slice(0, 5)
       : fallback;
 
   return [
     {
       id: '1',
-      time: minusMinutes(120, '07:00'),
-      activity: 'Setup begins',
+      time: shiftMinutes(-30, '12:00'),
+      activity: 'Setup Window',
       location: eventData.location,
-      responsible: eventData.pointOfContact.name,
-      notes: 'Arrive early to set up venue and equipment',
+      responsible: eventData.pointOfContact.name || 'Event Lead',
+      notes: 'Equipment placement, table setup, badge reader check, leaderboard whiteboard prep',
     },
     {
       id: '2',
-      time: minusMinutes(30, '08:30'),
-      activity: 'Registration opens',
-      location: 'Registration table',
-      responsible: 'Registration Lead',
-      notes: 'Welcome participants and collect information',
+      time: eventData.time || '12:30',
+      activity: 'Event Execution Begins',
+      location: eventData.location,
+      responsible: eventData.pointOfContact.name || 'Event Lead',
+      notes: 'Active staffing, participant engagement, challenge runs, and score tracking',
     },
     {
       id: '3',
-      time: eventData.time,
-      activity: 'Event starts',
-      location: eventData.location,
-      responsible: eventData.pointOfContact.name,
-      notes: 'Main event activities begin',
-    },
-    {
-      id: '4',
-      time: eventData.eventEndTime,
-      activity: 'Event ends',
+      time: eventData.eventEndTime || '14:30',
+      activity: 'Teardown & Cleanup',
       location: eventData.location,
       responsible: 'Cleanup Coordinator',
-      notes: 'Begin cleanup and breakdown',
+      notes: 'Equipment pack-up, final leaderboard photo, and recap notes',
     },
   ];
+}
+
+export function generateCoachBriefEmail(
+  event: EventData,
+  teamMembers: LogisticsTeamMember[],
+  activities: EventActivity[],
+  schedule: DayOfSchedule[],
+  equipment: EquipmentItem[]
+): { subject: string; body: string } {
+  const anchor = ANCHOR_EVENTS.find((a) => a.value === event.anchorEvent);
+  const subject = `${event.name}${anchor ? ` (${anchor.shortLabel} Lead-Up)` : ''} - Staffing & Logistics Guide`;
+
+  const sortedSchedule = [...schedule].sort((a, b) => a.time.localeCompare(b.time));
+  const scheduleLines = sortedSchedule
+    .map((item) => `  • ${item.time} — ${item.activity}${item.notes ? `: ${item.notes}` : ''}`)
+    .join('\n');
+
+  const roleLines = teamMembers
+    .map((member) => {
+      const statusTag =
+        member.name === 'Unassigned'
+          ? '[OPEN SLOT]'
+          : member.status === 'confirmed'
+            ? '[Confirmed]'
+            : member.status === 'declined'
+              ? '[Needs Coverage]'
+              : '[Pending Confirmation]';
+      const arrival = getArrivalTimeLabel(member.arrivalTime, member.customArrivalTime);
+      const resp = member.responsibilities.length
+        ? `\n    - ${member.responsibilities.join('\n    - ')}`
+        : '';
+      return `  • ${member.role}: ${member.name} ${statusTag} (Arrive: ${arrival})${resp}`;
+    })
+    .join('\n');
+
+  const stationLines = activities
+    .map((act) => `  • ${act.name} — ${act.description}`)
+    .join('\n');
+
+  const equipmentLines = equipment.length
+    ? equipment.map((item) => `  • [${item.packed ? 'x' : ' '}] ${item.name}`).join('\n')
+    : '  • Standard pop-up kit';
+
+  const body = `Hi team,
+
+I'm reaching out to share the details and staffing responsibilities for our upcoming event: ${event.name}.${anchor ? `\nSeries / Anchor Event: ${anchor.label}` : ''}
+
+Event Details & Schedule
+• Date: ${event.date || 'TBD'}
+• Location: ${event.location || 'TBD'}
+• Event Time: ${event.time || 'TBD'} – ${event.eventEndTime || 'TBD'}
+${scheduleLines ? `\nDay-of Timeline:\n${scheduleLines}` : ''}
+
+Coach Role Breakdown
+${roleLines || '  • Roles TBD'}
+${stationLines ? `\nChallenge Stations & Flow\n${stationLines}` : ''}
+
+Equipment & Supplies Checklist
+${equipmentLines}
+
+Please review your assigned role above and reply to confirm your availability for the setup and execution windows. If you have any questions or format suggestions, reach out to ${event.pointOfContact?.name || 'the Event Lead'}${event.pointOfContact?.email ? ` (${event.pointOfContact.email})` : ''}.
+
+Best,
+${event.pointOfContact?.name || 'GFit Events Team'}`;
+
+  return { subject, body };
 }
 
 export function printEventSchedule(
@@ -320,7 +499,7 @@ export function printEventSchedule(
               .map(
                 (member) => `
               <div class="item">
-                <strong>${member.name}</strong> - ${member.role}<br>
+                <strong>${member.name}</strong> - ${member.role} (${member.status || 'pending'})<br>
                 ${member.email} • ${member.phone}<br>
                 <em>Arrival: ${getArrivalTimeLabel(member.arrivalTime, member.customArrivalTime)}</em><br>
                 <em>Responsibilities: ${member.responsibilities.join(', ')}</em>
