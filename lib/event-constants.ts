@@ -3,6 +3,7 @@
 
 export const EVENT_TYPES = [
   { value: 'popup-class', label: 'Pop up Event' },
+  { value: 'fdob', label: 'FDOB (First Day of Business)' },
   { value: 'challenge', label: 'Challenge' },
   { value: 'workshop', label: 'Workshop' },
   { value: 'seminar', label: 'Google Event' },

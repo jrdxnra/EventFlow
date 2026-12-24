@@ -8,6 +8,7 @@ import {
   ClipboardList,
   Clock,
   ExternalLink,
+  Layers,
   Link2,
   Mail,
   Package,
@@ -24,6 +25,7 @@ import { useEffect, useRef, useState } from 'react';
 import ModalButton from '@/components/ModalButton';
 import PlanningChecklistTab from '@/components/hub/PlanningChecklistTab';
 import RoleBriefingsTab from '@/components/hub/RoleBriefingsTab';
+import SubEventsTab from '@/components/hub/SubEventsTab';
 import ActivitiesTab from '@/components/logistics/ActivitiesTab';
 import CoachBriefModal from '@/components/logistics/CoachBriefModal';
 import CompletionModal from '@/components/logistics/CompletionModal';
@@ -60,9 +62,11 @@ import {
   LogisticsTeamMember,
   printEventSchedule,
 } from '@/lib/logistics-utils';
+import { createDefaultFdobSubEvents, SubEvent } from '@/lib/subevents-utils';
 
 type HubTab =
   | 'checklist'
+  | 'subevents'
   | 'briefings'
   | 'team'
   | 'activities'
@@ -76,6 +80,7 @@ export default function EventHubPage() {
   const [activeTab, setActiveTab] = useState<HubTab>('checklist');
 
   const [planningChecklist, setPlanningChecklist] = useState<PlanningChecklistItem[]>([]);
+  const [subEvents, setSubEvents] = useState<SubEvent[]>([]);
   const [quickLinks, setQuickLinks] = useState<EventQuickLink[]>([]);
   const [newLinkLabel, setNewLinkLabel] = useState('');
   const [newLinkValue, setNewLinkValue] = useState('');
@@ -111,9 +116,16 @@ export default function EventHubPage() {
     const tabParam = urlParams.get('tab') as HubTab | null;
     if (
       tabParam &&
-      ['checklist', 'briefings', 'team', 'activities', 'schedule', 'equipment', 'contacts'].includes(
-        tabParam
-      )
+      [
+        'checklist',
+        'subevents',
+        'briefings',
+        'team',
+        'activities',
+        'schedule',
+        'equipment',
+        'contacts',
+      ].includes(tabParam)
     ) {
       setActiveTab(tabParam);
     }
@@ -134,7 +146,12 @@ export default function EventHubPage() {
     if (hydratedForEventRef.current === hydrationKey) return;
     hydratedForEventRef.current = hydrationKey;
 
-    const defaultTemplateType = event.eventType === 'popup-class' ? 'popup' : 'major';
+    const defaultTemplateType =
+      event.eventType === 'fdob'
+        ? 'fdob'
+        : event.eventType === 'popup-class'
+          ? 'popup'
+          : 'major';
 
     if (fetchedLogistics) {
       setTeamMembers(fetchedLogistics.teamMembers || []);
@@ -151,6 +168,13 @@ export default function EventHubPage() {
           ? fetchedLogistics.planningChecklist
           : createChecklistFromTemplate(defaultTemplateType)
       );
+      setSubEvents(
+        fetchedLogistics.subEvents && fetchedLogistics.subEvents.length > 0
+          ? fetchedLogistics.subEvents
+          : event.eventType === 'fdob'
+            ? createDefaultFdobSubEvents(event)
+            : []
+      );
       setQuickLinks(fetchedLogistics.quickLinks || []);
     } else {
       setTeamMembers(createDefaultTeam(event));
@@ -158,6 +182,7 @@ export default function EventHubPage() {
       setDayOfSchedule(createDefaultSchedule(event));
       setEquipmentChecklist(createDefaultEquipmentChecklist(event));
       setPlanningChecklist(createChecklistFromTemplate(defaultTemplateType));
+      setSubEvents(event.eventType === 'fdob' ? createDefaultFdobSubEvents(event) : []);
       setQuickLinks([]);
       setContacts([]);
     }
@@ -169,6 +194,7 @@ export default function EventHubPage() {
     dayOfSchedule?: DayOfSchedule[];
     equipmentChecklist?: EquipmentItem[];
     planningChecklist?: PlanningChecklistItem[];
+    subEvents?: SubEvent[];
     quickLinks?: EventQuickLink[];
     contacts?: LogisticsContact[];
   }) => {
@@ -182,6 +208,7 @@ export default function EventHubPage() {
         dayOfSchedule: overrides?.dayOfSchedule ?? dayOfSchedule,
         equipmentChecklist: overrides?.equipmentChecklist ?? equipmentChecklist,
         planningChecklist: overrides?.planningChecklist ?? planningChecklist,
+        subEvents: overrides?.subEvents ?? subEvents,
         quickLinks: overrides?.quickLinks ?? quickLinks,
         contacts: overrides?.contacts ?? contacts,
       });
@@ -266,10 +293,17 @@ export default function EventHubPage() {
   }> = [
     {
       id: 'checklist',
-      label: 'Planning Checklist',
+      label: 'Checklist',
       icon: ClipboardList,
       badge: `${completedTasks}/${planningChecklist.length}`,
       complete: planningChecklist.length > 0 && completedTasks === planningChecklist.length,
+    },
+    {
+      id: 'subevents',
+      label: 'Mini-Events',
+      icon: Layers,
+      badge: `${subEvents.length}`,
+      complete: subEvents.length > 0 && subEvents.every((s) => s.status === 'completed'),
     },
     {
       id: 'briefings',
@@ -637,6 +671,14 @@ export default function EventHubPage() {
                 eventName={event.name}
                 items={planningChecklist}
                 onChange={setPlanningChecklist}
+              />
+            )}
+
+            {activeTab === 'subevents' && (
+              <SubEventsTab
+                event={event}
+                subEvents={subEvents}
+                onChange={setSubEvents}
               />
             )}
 

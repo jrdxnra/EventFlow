@@ -225,10 +225,106 @@ export const POPUP_CHECKLIST_TEMPLATE: Omit<PlanningChecklistItem, 'id'>[] = [
   },
 ];
 
+export const FDOB_CHECKLIST_TEMPLATE: Omit<PlanningChecklistItem, 'id'>[] = [
+  {
+    task: 'Initial Site Walkthrough & Punchlist',
+    roleDefinition:
+      'Walk the space with Facilities (JLL) / WSM to document flooring, airflow/AC, shades, mirrors, locker numbers, and doorstops.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Facilities & GUTS Tickets',
+    roleDefinition:
+      'Submit and track tickets for hydration station/cups, trash bins, clock/tablet mounts, wipe dispensers, and towel bins.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Towel & Hydration Service Setup',
+    roleDefinition:
+      'Confirm towel delivery/pickup cadence (e.g., Bradford/Vestis) and water/cup supply with Bon Appetit / MK Manager.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Equipment List & Offsite Sourcing',
+    roleDefinition:
+      'Finalize gym floor inventory, source missing items (mats, rollers, whiteboards, mobile desks), and submit GUTS move tickets.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Signage, Community Boards & Emergency Procedures',
+    roleDefinition:
+      'Install community whiteboards, class schedule boards, locker signage, and post Exos@Google Emergency Procedures.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Space Testing Period & Pilot Class Schedule',
+    roleDefinition:
+      'Run pre-FDOB soft launch / space testing with pilot classes to catch flow, sound, or equipment issues early.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'FDOB Week Staffing Support Grid (Mon–Fri)',
+    roleDefinition:
+      'Schedule coaches for daily tabling shifts (lobby/patio), micro movement/recovery sessions, and group ex classes.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Tabling Swag & Giveaways',
+    roleDefinition:
+      'Order and pack FDOB week giveaways (water bottles, stickers, spin wheel, lanyards, pins, chapstick).',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Googler FAQ & Space Comms',
+    roleDefinition:
+      'Prepare coach FAQs (space purpose, equipment constraints, class schedule links) and align with WSM on announcements.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Appointy / Class Schedule & Coach Transition',
+    roleDefinition:
+      'Publish steady-state class schedule in Appointy/Showy and confirm ongoing coach coverage after FDOB week.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+  {
+    task: 'Post-FDOB Feedback & Punchlist Follow-Up',
+    roleDefinition:
+      'Collect user feedback/wins/concerns from FDOB week and follow up on open Facilities or equipment tickets.',
+    personInCharge: '',
+    status: 'not-started',
+    notes: '',
+  },
+];
+
 export function createChecklistFromTemplate(
-  type: 'major' | 'popup'
+  type: 'major' | 'popup' | 'fdob'
 ): PlanningChecklistItem[] {
-  const source = type === 'major' ? MAJOR_EVENT_CHECKLIST_TEMPLATE : POPUP_CHECKLIST_TEMPLATE;
+  const source =
+    type === 'fdob'
+      ? FDOB_CHECKLIST_TEMPLATE
+      : type === 'major'
+        ? MAJOR_EVENT_CHECKLIST_TEMPLATE
+        : POPUP_CHECKLIST_TEMPLATE;
   return source.map((item, idx) => ({
     id: `chk-${type}-${idx + 1}`,
     ...item,

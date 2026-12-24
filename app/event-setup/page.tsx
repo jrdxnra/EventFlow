@@ -46,6 +46,26 @@ const eventTemplates = [
     },
   },
   {
+    id: 'fdob',
+    title: 'FDOB (First Day of Business)',
+    description: 'New gym/space opening with walkthroughs, space testing & launch week',
+    icon: Calendar,
+    color: 'bg-indigo-600',
+    defaults: {
+      eventType: 'fdob',
+      eventScope: 'team' as const,
+      marketingChannels: ['media', 'email', 'flyers', 'collaborations'],
+      teamRoles: [
+        'Event Lead',
+        'Check-In & Outreach',
+        'Activities Coordinator',
+        'Equipment Manager',
+        'Setup Coordinator',
+      ],
+      specialRequirements: 'Space walkthrough punchlist, Facilities/JLL tickets, tabling giveaways, FDOB week class & micro-session schedule',
+    },
+  },
+  {
     id: 'workshop',
     title: 'Workshop',
     description: 'Educational session with hands-on training',

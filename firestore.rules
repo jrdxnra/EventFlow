@@ -95,6 +95,7 @@ rules_version = '2';
 // Fields:
 //   - eventId: string (required, 1..128, immutable)
 //   - teamMembers, activities, dayOfSchedule, contacts, equipmentChecklist, planningChecklist: list (optional, max 100)
+//   - subEvents: list (optional, max 100) - mini-events / walkthroughs / FDOB week activations
 //   - quickLinks: list (optional, max 50)
 //   - createdAt: timestamp (optional, immutable)
 //   - updatedAt: timestamp (optional)
@@ -356,7 +357,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
           'id', 'eventId', 'teamMembers', 'activities',
           'dayOfSchedule', 'contacts', 'equipmentChecklist',
-          'planningChecklist', 'quickLinks',
+          'planningChecklist', 'subEvents', 'quickLinks',
           'createdAt', 'updatedAt'
         ]) &&
         hasRequiredFields(['eventId']) &&
@@ -367,6 +368,7 @@ service cloud.firestore {
         isValidOptionalList(data, 'contacts', 100) &&
         isValidOptionalList(data, 'equipmentChecklist', 100) &&
         isValidOptionalList(data, 'planningChecklist', 100) &&
+        isValidOptionalList(data, 'subEvents', 100) &&
         isValidOptionalList(data, 'quickLinks', 50) &&
         isValidOptionalTimestamp(data, 'createdAt') &&
         isValidOptionalTimestamp(data, 'updatedAt') &&

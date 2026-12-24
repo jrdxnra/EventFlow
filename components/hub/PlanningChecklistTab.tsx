@@ -171,14 +171,16 @@ export default function PlanningChecklistTab({
     URL.revokeObjectURL(url);
   };
 
-  const loadTemplate = (type: 'major' | 'popup') => {
+  const loadTemplate = (type: 'major' | 'popup' | 'fdob') => {
+    const label =
+      type === 'fdob'
+        ? 'FDOB Launch (11-task)'
+        : type === 'major'
+          ? 'Major Event (20-task SST)'
+          : 'Pop-Up Event (8-task)';
     if (
       items.length > 0 &&
-      !confirm(
-        `Replace the current ${items.length} tasks with the ${
-          type === 'major' ? 'Major Event (20-task SST)' : 'Pop-Up Event (8-task)'
-        } template?`
-      )
+      !confirm(`Replace the current ${items.length} tasks with the ${label} template?`)
     ) {
       return;
     }
@@ -254,20 +256,27 @@ export default function PlanningChecklistTab({
           <FileSpreadsheet className="h-4 w-4 text-gray-500" />
           <span>Quick-load a checklist template or import your committee CSV:</span>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => loadTemplate('major')}
             className="px-2.5 py-1 text-xs font-medium bg-white border border-gray-300 rounded hover:bg-gray-100 text-gray-700"
           >
-            Load Major Event Template (20 tasks)
+            Major Event (20 tasks)
+          </button>
+          <button
+            type="button"
+            onClick={() => loadTemplate('fdob')}
+            className="px-2.5 py-1 text-xs font-medium bg-white border border-indigo-300 rounded hover:bg-indigo-50 text-indigo-700"
+          >
+            FDOB Launch (11 tasks)
           </button>
           <button
             type="button"
             onClick={() => loadTemplate('popup')}
             className="px-2.5 py-1 text-xs font-medium bg-white border border-gray-300 rounded hover:bg-gray-100 text-gray-700"
           >
-            Load Pop-Up Template (8 tasks)
+            Pop-Up (8 tasks)
           </button>
         </div>
       </div>

@@ -156,6 +156,7 @@ export interface EventLogistics {
   equipmentChecklist?: any[];
   planningChecklist?: any[];
   quickLinks?: any[];
+  subEvents?: any[];
   createdAt: Date;
   updatedAt: Date;
 }
