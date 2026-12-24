@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: '22' # firebase-tools 16 needs Node 22 or newer
           cache: 'npm'
       - run: npm ci
       - run: npm run build
@@ -23,3 +23,5 @@ jobs:
           firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_EVENTFLOW_EXOS }}
           channelId: live
           projectId: eventflow-exos
+          target: production # staging is deployed by hand, see STAGING.md
+          firebaseToolsVersion: '16' # a new major can drop our Node version, as 16 did with 20
