@@ -5,30 +5,10 @@
 
 echo "✅ Turning EventFlow back on..."
 
-# Uncomment the GitHub Actions workflow (remove # from lines that start with # )
-sed -i 's/^# name:/name:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^# on:/on:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#   workflow_dispatch:/  workflow_dispatch:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^# jobs:/jobs:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#   build_and_deploy:/  build_and_deploy:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#     runs-on:/    runs-on:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#     steps:/    steps:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#     - name:/    - name:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#       uses:/      uses:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#       with:/      with:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#         node-version:/        node-version:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#         cache:/        cache:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#     - name:/    - name:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#       run:/      run:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#     - name:/    - name:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#       run:/      run:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#     - name:/    - name:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#       uses:/      uses:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#       with:/      with:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#         repoToken:/        repoToken:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#         firebaseServiceAccount:/        firebaseServiceAccount:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#         channelId:/        channelId:/' .github/workflows/firebase-deploy.yml
-sed -i 's/^#         projectId:/        projectId:/' .github/workflows/firebase-deploy.yml
+# Put the deploy workflows back. The push below then deploys the app.
+for f in firebase-deploy firebase-hosting-merge; do
+  git mv .github/workflows/$f.yml.disabled .github/workflows/$f.yml
+done
 
 # Deploy a "back on" page to Firebase
 mkdir -p temp-on
@@ -41,7 +21,6 @@ firebase deploy --only hosting --public temp-on
 rm -rf temp-on
 
 # Commit and push the changes
-git add .github/workflows/firebase-deploy.yml
 git commit -m "✅ Turn EventFlow back on"
 git push origin main
 
