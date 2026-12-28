@@ -35,7 +35,7 @@ rules_version = '2';
 //   - otherNotes: string (optional, 0..5000)
 //   - eventType: string (optional, 0..100)
 //   - anchorEvent: string (optional, 0..100)
-//   - status: string (optional, enum: draft|active|completed)
+//   - status: string (optional, enum: draft|active|completed|archived)
 //   - color: string (optional, 0..50)
 //   - teamRoles, marketingChannels: list (optional, max 50)
 //   - challengeKits: list (optional, max 20)
@@ -94,7 +94,9 @@ rules_version = '2';
 // Document ID: auto-generated {logisticsId}
 // Fields:
 //   - eventId: string (required, 1..128, immutable)
-//   - teamMembers, activities, dayOfSchedule, contacts, equipmentChecklist: list (optional, max 100)
+//   - teamMembers, activities, dayOfSchedule, contacts, equipmentChecklist, planningChecklist: list (optional, max 100)
+//   - subEvents: list (optional, max 100) - mini-events / walkthroughs / FDOB week activations
+//   - quickLinks: list (optional, max 50)
 //   - createdAt: timestamp (optional, immutable)
 //   - updatedAt: timestamp (optional)
 //   - id: string (optional, 0..128)
@@ -270,7 +272,7 @@ service cloud.firestore {
         isValidOptionalString(data, 'eventEndTime', 0, 50) &&
         (!('eventScope' in data) || data.eventScope in ['team', 'individual']) &&
         (!('profileType' in data) || data.profileType in ['team', 'individual']) &&
-        (!('status' in data) || data.status in ['draft', 'active', 'completed']) &&
+        (!('status' in data) || data.status in ['draft', 'active', 'completed', 'archived']) &&
         isValidPointOfContact(data) &&
         isValidOptionalString(data, 'eventPurpose', 0, 2000) &&
         isValidOptionalList(data, 'teamRoles', 50) &&
@@ -287,6 +289,46 @@ service cloud.firestore {
         isValidOptionalString(data, 'teamId', 0, 128) &&
         isValidOptionalTimestamp(data, 'createdAt') &&
         isValidOptionalTimestamp(data, 'updatedAt');
+    }
+
+    // Validates event updates by checking only fields modified in the request,
+    // allowing updates to legacy event documents that may contain old v1 fields
+    // or omit `createdBy` without loosening validation on any edited field.
+    function isValidEventUpdate() {
+      let data = request.resource.data;
+      let affected = data.diff(resource.data).affectedKeys();
+      return areImmutableFieldsUnchanged(['createdBy', 'createdAt']) &&
+        affected.hasOnly([
+          'name', 'date', 'time', 'eventEndTime', 'location',
+          'eventScope', 'pointOfContact', 'eventPurpose',
+          'teamRoles', 'marketingChannels', 'ticketingNeeds',
+          'gemsDetails', 'specialRequirements', 'otherNotes',
+          'eventType', 'anchorEvent', 'challengeKits', 'status', 'color',
+          'timelineItems', 'profileType', 'teamId', 'updatedAt'
+        ]) &&
+        (!('name' in affected) || validStringLength(data, 'name', 1, 200)) &&
+        (!('date' in affected) || validStringLength(data, 'date', 1, 50)) &&
+        (!('time' in affected) || isValidOptionalString(data, 'time', 0, 50)) &&
+        (!('eventEndTime' in affected) || isValidOptionalString(data, 'eventEndTime', 0, 50)) &&
+        (!('location' in affected) || validStringLength(data, 'location', 1, 300)) &&
+        (!('eventScope' in affected) || !('eventScope' in data) || data.eventScope in ['team', 'individual']) &&
+        (!('pointOfContact' in affected) || isValidPointOfContact(data)) &&
+        (!('eventPurpose' in affected) || isValidOptionalString(data, 'eventPurpose', 0, 2000)) &&
+        (!('teamRoles' in affected) || isValidOptionalList(data, 'teamRoles', 50)) &&
+        (!('marketingChannels' in affected) || isValidOptionalList(data, 'marketingChannels', 50)) &&
+        (!('ticketingNeeds' in affected) || isValidOptionalString(data, 'ticketingNeeds', 0, 2000)) &&
+        (!('gemsDetails' in affected) || isValidOptionalString(data, 'gemsDetails', 0, 2000)) &&
+        (!('specialRequirements' in affected) || isValidOptionalString(data, 'specialRequirements', 0, 2000)) &&
+        (!('otherNotes' in affected) || isValidOptionalString(data, 'otherNotes', 0, 5000)) &&
+        (!('eventType' in affected) || isValidOptionalString(data, 'eventType', 0, 100)) &&
+        (!('anchorEvent' in affected) || isValidOptionalString(data, 'anchorEvent', 0, 100)) &&
+        (!('challengeKits' in affected) || isValidOptionalList(data, 'challengeKits', 20)) &&
+        (!('status' in affected) || !('status' in data) || data.status in ['draft', 'active', 'completed', 'archived']) &&
+        (!('color' in affected) || isValidOptionalString(data, 'color', 0, 50)) &&
+        (!('timelineItems' in affected) || isValidOptionalList(data, 'timelineItems', 100)) &&
+        (!('profileType' in affected) || !('profileType' in data) || data.profileType in ['team', 'individual']) &&
+        (!('teamId' in affected) || isValidOptionalString(data, 'teamId', 0, 128)) &&
+        (!('updatedAt' in affected) || isValidOptionalTimestamp(data, 'updatedAt'));
     }
 
     function isValidTeamSettings(data) {
@@ -355,6 +397,7 @@ service cloud.firestore {
       return hasOnlyAllowedFields([
           'id', 'eventId', 'teamMembers', 'activities',
           'dayOfSchedule', 'contacts', 'equipmentChecklist',
+          'planningChecklist', 'subEvents', 'quickLinks',
           'createdAt', 'updatedAt'
         ]) &&
         hasRequiredFields(['eventId']) &&
@@ -364,6 +407,9 @@ service cloud.firestore {
         isValidOptionalList(data, 'dayOfSchedule', 100) &&
         isValidOptionalList(data, 'contacts', 100) &&
         isValidOptionalList(data, 'equipmentChecklist', 100) &&
+        isValidOptionalList(data, 'planningChecklist', 100) &&
+        isValidOptionalList(data, 'subEvents', 100) &&
+        isValidOptionalList(data, 'quickLinks', 50) &&
         isValidOptionalTimestamp(data, 'createdAt') &&
         isValidOptionalTimestamp(data, 'updatedAt') &&
         isValidOptionalString(data, 'id', 0, 128);
@@ -410,8 +456,7 @@ service cloud.firestore {
         request.resource.data.createdBy == request.auth.uid;
 
       allow update: if isAuthenticated() &&
-        isValidEvent(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdBy', 'createdAt']);
+        isValidEventUpdate();
 
       allow delete: if isAuthenticated() && (
         resource.data.createdBy == request.auth.uid ||
@@ -431,8 +476,7 @@ service cloud.firestore {
 
       allow update: if isAuthenticated() &&
         (resource.data.createdBy == request.auth.uid || isAdmin()) &&
-        isValidEvent(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdBy', 'createdAt']);
+        isValidEventUpdate();
 
       allow delete: if isAuthenticated() &&
         (resource.data.createdBy == request.auth.uid || isAdmin());
@@ -449,8 +493,7 @@ service cloud.firestore {
 
       allow update: if isAuthenticated() &&
         (resource.data.createdBy == request.auth.uid || isAdmin()) &&
-        isValidEvent(request.resource.data) &&
-        areImmutableFieldsUnchanged(['createdBy', 'createdAt']);
+        isValidEventUpdate();
 
       allow delete: if isAuthenticated() &&
         (resource.data.createdBy == request.auth.uid || isAdmin());
